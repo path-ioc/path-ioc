@@ -42,6 +42,16 @@ Different articles may tackle overlapping architectural concepts, but each addre
 
 </div>
 
+<div class="article-card">
+
+#### 4. [IoC and Tree-Shaking: Total Failure, Partial Boundary, or Asking the Wrong Question?](/articles/ioc-and-tree-shaking)
+
+- **Perspective**: Five-Layer Bundle Audit / Tree-Shaking vs. Code Splitting / Thin IoC Shells with Internal Dynamic `import()` / SDK Architectural Boundaries
+- **Core Dilemma**: Does Path-IoC break Tree-Shaking completely or only partially? Does `eager: true` hurt initial bundle size and first-screen load (FCP/LCP)? How should we evaluate "SDKs built with Path-IoC cannot be tree-shaken"?
+- **Key Takeaway**: Get conclusion-first tables distinguishing third-party tree-shaking from container boundaries, apply the Thin IoC Shell pattern for frontend code splitting, and separate atomic utility SDKs (never use IoC) from plugin-suite kernel SDKs.
+
+</div>
+
 ---
 
 ### 📐 Graph Theory & Runtime Internals

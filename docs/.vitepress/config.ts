@@ -231,6 +231,10 @@ gtag('config', 'G-ZK9F76DH0Z');`,
                   text: "Architectural Deep Dive: Why Modern Systems Should Reject 'Scope' Concept Inflation",
                   link: "/articles/scope-isolation-and-concept-inflation",
                 },
+                {
+                  text: "IoC and Tree-Shaking: Total Failure, Partial Boundary, or Wrong Question?",
+                  link: "/articles/ioc-and-tree-shaking",
+                },
               ],
             },
           ],
@@ -362,6 +366,10 @@ gtag('config', 'G-ZK9F76DH0Z');`,
                 {
                   text: "深度剖析：为什么现代架构应该拒绝“作用域”概念通胀？",
                   link: "/zh/articles/scope-isolation-and-concept-inflation",
+                },
+                {
+                  text: "IoC 与 Tree-Shaking：完全失效、部分失效，还是问错了问题？",
+                  link: "/zh/articles/ioc-and-tree-shaking",
                 },
                 {
                   text: "图论视角：为什么 DI 无法实现拓扑并发？",

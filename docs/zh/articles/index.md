@@ -42,6 +42,16 @@
 
 </div>
 
+<div class="article-card">
+
+#### 4. [IoC 与 Tree-Shaking：完全失效、部分失效，还是问错了问题？](/zh/articles/ioc-and-tree-shaking)
+
+- **核心视角**：五层代码边界拆解 / Tree-Shaking vs Code Splitting / 薄壳契约与内部动态 `import()` / 三类 SDK 架构选型红线
+- **受众痛点**：同样的代码用了 Path-IoC 是完全还是部分导致 Tree-Shaking 失效？`eager: true` 会不会拖垮首包体积与首屏加载？如何看待“用 Path-IoC 开发 SDK 无法 Tree-Shaking”？
+- **阅读收获**：先结论后表格一目了然厘清摇树边界，掌握前端首屏代码分割实战范式，明确工具型 SDK 禁用 IoC、内核套件型 SDK 采用插件子包拆装的架构边界。
+
+</div>
+
 ---
 
 ### 📐 图论与运行时底层思辨
