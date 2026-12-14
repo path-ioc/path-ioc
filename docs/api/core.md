@@ -1,71 +1,115 @@
-# @path-ioc/core API Reference
+---
+title: "@path-ioc/core"
+description: API reference for @path-ioc/core graph compilation and container instantiation.
+---
 
-`@path-ioc/core` provides the foundational topological scheduling engine and dependency lookup runtime. With an 8.8KB bundle footprint and zero external dependencies, it natively supports browsers, Node.js, and Cloudflare Workers.
+# `@path-ioc/core`
+
+`@path-ioc/core` provides static dependency graph compilation and topological container instantiation. Compatible with browsers, Node.js, Bun, Deno, and Cloudflare Workers.
+
+## Exports
+
+```ts
+import {
+  compileModuleGraph,
+  instantiateModuleContainer,
+  initialize,
+  type IOCModule,
+  type ModuleDeclaration,
+  type CompiledModuleGraph,
+} from "@path-ioc/core";
+```
 
 ---
 
-## Core Methods
+## Functions
 
 ### `compileModuleGraph(modules)`
 
-Compiles a declared module list into an immutable, validated Directed Acyclic Graph (DAG).
+Synchronously parses module keys and short names, validates missing or ambiguous dependencies, detects cycles via DFS, and returns an immutable topologically sorted graph.
 
-- **Type Signature**:
-  ```typescript
-  function compileModuleGraph(modules: { key: string; module: IOCModule }[]): CompiledModuleGraph;
-  ```
-- **Parameters**:
-  - `modules`: Array of module descriptor objects. Typically provided automatically by `virtual:modular-container`, or constructed manually in unit tests and scripts.
-- **Returns**:
-  - `CompiledModuleGraph`: A compiled structure containing the DFS topological sort array, cycle detection metadata, and short-alias lookup maps.
-- **Errors**:
-  - Throws a descriptive `Error` indicating the full circular reference path if a dependency cycle is detected.
-  - Throws if conflicting module keys or invalid module definitions are encountered.
+```ts
+function compileModuleGraph(
+  modules: { key: string; module: IOCModule }[],
+): CompiledModuleGraph;
+```
 
----
+- **`modules`**: Array of module entries where `key` is the logical path (e.g. `"/infra/db-pool"` or `"dbPool"`) and `module` implements `IOCModule`.
+- **Returns**: `CompiledModuleGraph`, safe to cache for the lifetime of a process and reuse across container instantiations.
+- **Throws**: On unparseable keys, non-function `main`, invalid `dependencies` shape, duplicate `fullName`, missing dependency keys, ambiguous `shortName` references, or circular dependencies (see [Errors](/reference/errors)).
 
-### `instantiateModuleContainer(compiledGraph, container)`
+### `instantiateModuleContainer(compiledGraph, modularContainer)`
 
-Instantiates modules in topological order by invoking their `main` factories and populating the target container.
+Executes non-`skip` module `main` factories in topological order from a `CompiledModuleGraph` and binds return values onto `modularContainer` under `fullName` and unambiguous `shortName` keys.
 
-- **Type Signature**:
-  ```typescript
-  function instantiateModuleContainer(
-    compiledGraph: CompiledModuleGraph,
-    container: Record<string, unknown>,
-  ): Promise<void>;
-  ```
-- **Parameters**:
-  - `compiledGraph`: Pre-compiled graph produced by `compileModuleGraph`.
-  - `container`: Target mutable container object (e.g. `{ requestContext: c }`).
-- **Performance**:
-  - Pure synchronous factory graphs resolve directly in **21.2 microseconds**.
+```ts
+function instantiateModuleContainer(
+  compiledGraph: CompiledModuleGraph,
+  modularContainer: Record<string, unknown> & { $logs?: string[] },
+): Promise<void>;
+```
 
----
+- **`compiledGraph`**: Output of `compileModuleGraph`.
+- **`modularContainer`**: Target object to populate (may carry seed properties such as `{ requestContext: c }`). Initializes `$logs: string[]` automatically if absent.
+- **Execution behavior**: Modules whose upstream dependencies are already synchronously ready and whose `main` returns a non-Thenable value commit synchronously in place with zero `Promise` allocation; asynchronous branches resolve concurrently via `Promise.all`.
 
-### `initialize(modules, container)`
+### `initialize(modules, modularContainer)`
 
-A convenience utility that executes `compileModuleGraph` followed immediately by `instantiateModuleContainer`.
+Convenience helper calling `compileModuleGraph(modules)` followed by `await instantiateModuleContainer(compiledGraph, modularContainer)`. Suitable for one-shot client startup; servers creating containers per request should use graph-caching `createModularContainer` or call the two stages separately.
 
-- **Type Signature**:
-  ```typescript
-  function initialize(
-    modules: { key: string; module: IOCModule }[],
-    container: Record<string, unknown>,
-  ): Promise<void>;
-  ```
+```ts
+function initialize(
+  modules: { key: string; module: IOCModule }[],
+  modularContainer: Record<string, unknown> & { $logs?: string[] },
+): Promise<void>;
+```
 
 ---
 
-## Mesh Module Export Protocol
+## Types
 
-> 💡 **The Mesh Concept**: In Path-IoC, each business module is termed a **Mesh** (analogous to a **Bean** in Spring). Just as Spring is to Java and Bean is to Class, Path-IoC is an application-level modular system where Mesh is a high-level IoC unit contrasting with standard ES Modules (ESM).
+### `IOCModule`
 
-Every module located at `src/modules/**/index.ts` may export up to four standard identifiers:
+Contract exported by each module's `index.ts(x)`:
 
-| Identifier                      | Type Signature                                                                | Default | Description                                                                                                                                                                                                                                                                                                                               |
-| :------------------------------ | :---------------------------------------------------------------------------- | :------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`main`** _(Required)_         | `(container: ModularContainer, moduleNames: string[]) => any \| Promise<any>` | -       | Factory function invoked according to topological sort order. Supports `async`.                                                                                                                                                                                                                                                           |
-| **`dependencies`** _(Optional)_ | `string[] \| ((moduleNames: string[]) => string[])`                           | `[]`    | Explicit topological dependencies. Supports string arrays or dynamic filter functions.                                                                                                                                                                                                                                                    |
-| **`order`** _(Optional)_        | `number`                                                                      | `99999` | Priority weight when no explicit topological dependencies constrain ordering. Smaller numbers execute earlier (ascending numerical order, default `99999`).                                                                                                                                                                               |
-| **`skip`** _(Optional)_         | `boolean`                                                                     | `false` | Skips runtime execution of `main`. Used for externally injected modules (e.g. injecting `requestContext` in backend request isolation). **Note**: Even with `skip: true`, a dummy `main` function (e.g., `export const main = (): MyType => ({} as any)`) must still be exported to satisfy runtime graph validation and type generation. |
+```ts
+interface IOCModule {
+  main: (
+    modularContainer: Record<string, unknown> & { $logs?: string[] },
+    moduleDeclarationNames: string[],
+  ) => Promise<unknown> | unknown;
+  dependencies?: string[] | ((moduleDeclarationNames: string[]) => string[]);
+  order?: number; // Default 99999; lower values dispatch earlier among unconstrained peers
+  skip?: boolean; // Default false; skips invoking main when true
+}
+```
+
+### `ModuleDeclaration`
+
+Normalized metadata node inside a compiled graph:
+
+```ts
+interface ModuleDeclaration {
+  name: string; // Derived shortName (preserves leading character case + camelCase)
+  fullName: string; // Unique normalized path (e.g. "/domain/orderService")
+  main: IOCModule["main"];
+  dependencies: string[]; // Evaluated dependency names
+  order: number;
+  skip?: boolean;
+  rawModule: IOCModule;
+}
+```
+
+### `CompiledModuleGraph`
+
+Static graph structure returned by `compileModuleGraph`:
+
+```ts
+interface CompiledModuleGraph {
+  sortedDeclarations: ModuleDeclaration[]; // Topologically ordered declarations
+  resolvedDepsMap: Map<string, string[]>; // fullName -> resolved dependency fullNames
+  fullNameToModuleMap: Map<string, ModuleDeclaration>;
+  moduleDeclarationNames: string[]; // All module fullName keys
+  shortNameToFullNameMap: Map<string, string | null>; // Unique shortName -> fullName, or null on collision
+}
+```

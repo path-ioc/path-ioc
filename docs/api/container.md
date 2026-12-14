@@ -1,77 +1,82 @@
-# @path-ioc/container API Reference
+---
+title: "@path-ioc/container (Experimental)"
+description: API reference for the experimental @path-ioc/container on-demand subgraph proxy package.
+---
 
-> ⚠️ **Status & Experimental Notice**: `@path-ioc/container` was created as an experimental proof-of-concept and benchmark package to evaluate dynamic getter-based lazy loading against traditional JS IoC frameworks (e.g. InversifyJS, Awilix). Due to strict single-point access constraints, **it is not recommended for standard production use and has no active iteration plans**. For production applications, please directly use the standard `@path-ioc/core` and `@path-ioc/unplugin`.
+# `@path-ioc/container` (Experimental)
 
-`@path-ioc/container` provides demand-driven subgraph slicing and explores 4 execution scheduling models (Async vs. Turbo).
+> [!NOTE]
+> `@path-ioc/container` is an experimental package exploring `Proxy`-based on-demand subgraph slicing (`demand`) and synchronous direct evaluation (`turbo`). For production applications, use `@path-ioc/core` and `@path-ioc/unplugin`.
+
+## Exports
+
+```ts
+import { createContainer, type CreateContainerOptions } from "@path-ioc/container";
+```
 
 ---
 
-## Physical Laws & Architecture Philosophy (`async` vs. `turbo`)
+## `createContainer(graph, options)`
 
-In the JavaScript single-threaded execution model, **"Asynchronous Initialization"** and **"Dynamic Runtime Dependency Sensing"** are physically irreconcilable:
+Synchronously returns a container handle backed by a `CompiledModuleGraph` produced by `@path-ioc/core`'s `compileModuleGraph`.
 
-- **Physical Reason**: JavaScript's Proxy dynamic getter (`c.foo`) is purely synchronous; it cannot suspend execution mid-flight to await an asynchronous microtask.
-  - **`async` mode**: Modules must explicitly declare `dependencies` beforehand to compile a static DAG, allowing topological `await` execution to achieve **100% native reactive topological concurrency** (cascaded asynchronously via `Promise.all`);
-  - **`turbo` mode**: **Strictly forbids asynchronous `main` factories** (throws `[Turbo Mode] Async module is not supported` if a Promise is returned). Because the synchronous call stack never suspends, **modules can completely omit `dependencies`**, relying on Proxy Dynamic Getters to synchronously traverse and hydrate dependencies on demand; calling-phase mutual references avoid deadlocks naturally, while initialization-phase circular deadlocks trigger a call stack overflow or are caught by static DFS Fail-Fast interception.
+```ts
+interface CreateContainerOptions {
+  strategy: "eager" | "demand";
+  mode: "async" | "turbo";
+}
 
----
+function createContainer(
+  graph: CompiledModuleGraph,
+  options: CreateContainerOptions,
+): Record<string, unknown>;
+```
 
-## Execution Scheduling Matrix
+## Execution Matrix
 
-Combining `strategy` (`eager` | `demand`) and `mode` (`async` | `turbo`) yields four scheduling models:
+`strategy` controls when modules initialize (all upfront vs. forward subgraph on first property read), while `mode` selects the execution model (`Promise`-aware vs. synchronous `Proxy` pass-through):
 
-| Paradigm (`strategy` + `mode`) | Trigger Mechanism  | Physical Characteristics                                                                                                                                                                          | Intended Scenario                    |
-| :----------------------------- | :----------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :----------------------------------- |
-| **`eager` + `async`**          | Container creation | Full DAG topological pre-warming with non-enumerable `$ready: Promise<void>` attached                                                                                                             | Asynchronous pre-warming experiments |
-| **`eager` + `turbo`**          | Container creation | Pure synchronous pre-warming on creation; forbids async `main` factories (throws on Promise); supports omitting `dependencies`                                                                    | Synchronous utility test suites      |
-| **`demand` + `async`**         | Property access    | Forward subgraph slicing; property access returns a Promise. **Note**: Must be awaited sequentially; concurrent accesses throw a mutex conflict error                                             | Demand-driven async slicing tests    |
-| **`demand` + `turbo`**         | Property access    | Evaluates subgraph synchronously upon property access with zero Promise latency; **fully supports omitting `dependencies`**; strictly forbids async `main`; throws Fail-Fast on dependency cycles | Synchronous batch pipelines          |
+| `strategy` | `mode` | Property Read Semantics | Behavior & Constraints |
+| :--- | :--- | :--- | :--- |
+| `"eager"` | `"async"` | Reads return resolved values after awaiting non-enumerable `container.$ready: Promise<void>` | Starts `instantiateModuleContainer` immediately across the full graph on creation; await `container.$ready` before reading services. |
+| `"demand"` | `"async"` | First read of an uninitialized key returns `Promise<Value>`; subsequent reads return `Value` | Extracts and initializes only the forward dependency subgraph for the requested key. **Concurrency constraint**: Guards against overlapping subgraph initializations—`await container.a` must complete before reading uninitialized `container.b`, or a concurrency error is thrown. |
+| `"eager"` | `"turbo"` | Pure synchronous value reads | Evaluates the entire sorted graph synchronously on creation. **No async modules**: Any `main` returning a `Promise` throws `[Turbo Mode] Async module '...' is not supported in turbo mode.`. Because `main` receives a `Proxy`, synchronous modules omitting `dependencies` still resolve on-the-fly upon property access. |
+| `"demand"` | `"turbo"` | Pure synchronous value reads (zero `Promise` overhead) | Zero work on creation; accessing `container.foo` extracts and evaluates its forward dependency subgraph synchronously in place. Rejects async `main` factories. |
 
----
+## Examples
 
-## Core Methods
+```ts
+import { compileModuleGraph } from "@path-ioc/core";
+import { createContainer } from "@path-ioc/container";
 
-### `createContainer(graph, options)`
+const graph = compileModuleGraph([
+  { key: "/infra/math", module: { main: () => ({ double: (n: number) => n * 2 }) } },
+  {
+    key: "/app/calc",
+    module: {
+      dependencies: ["math"],
+      main: (c) => ({ run: (n: number) => (c.math as { double(x: number): number }).double(n) }),
+    },
+  },
+]);
 
-Instantiates a container proxy governed by the specified strategy and mode.
+// Synchronous on-demand subgraph container
+const turboDemand = createContainer(graph, {
+  strategy: "demand",
+  mode: "turbo",
+});
 
-- **Type Signature**:
-  ```typescript
-  function createContainer(
-    graph: CompiledModuleGraph,
-    options: CreateContainerOptions,
-  ): Record<string, unknown>;
-  ```
-- **Options (`CreateContainerOptions`)**:
-  - `strategy`: `'eager'` | `'demand'` (Required)
-  - `mode`: `'async'` | `'turbo'` (Required)
-  - _(Note: In `eager + async` mode, a non-enumerable `$ready: Promise<void>` is attached to the returned object)_
+// Reading calc initializes only /infra/math -> /app/calc synchronously
+const calc = turboDemand.calc as { run(n: number): number };
+console.log(calc.run(21)); // 42
+```
 
-- **Usage Example**:
-  ```typescript
-  import { compileModuleGraph } from "@path-ioc/core";
-  import { createContainer } from "@path-ioc/container";
+```ts
+// Eager async warmup container
+const asyncEager = createContainer(graph, {
+  strategy: "eager",
+  mode: "async",
+}) as Record<string, unknown> & { $ready: Promise<void> };
 
-  const graph = compileModuleGraph(rawModules);
-
-  // Pure synchronous demand-driven container (supports omitting dependencies)
-  const container = createContainer(graph, {
-    strategy: "demand",
-    mode: "turbo",
-  });
-
-  // Synchronous traversal and hydration triggered on first property access
-  const service = container.myService;
-  ```
-
----
-
-## Internal Mechanism: Forward Subgraph Slicing (`extractSubModules`)
-
-In `demand` mode, when a caller accesses an uninitialized property (such as `container.UserPage`), the container does not instantiate all modules. Instead, the internal algorithm `extractSubModules` dynamically extracts the minimum required subgraph:
-
-1. **Graph Traversal**: Starting from the entry point, it performs a depth-first search through `resolvedDepsMap` to collect all transitive forward dependencies;
-2. **Purification**: Strictly filters out unrelated modules, leaving only the target module and its direct/indirect prerequisites;
-3. **Local Re-compilation & Hydration**: Passes the minimal raw module subset to `compileModuleGraph(subModules)` for immediate on-demand hydration.
-
-_(Note: `extractSubModules` is an internal implementation algorithm within `@path-ioc/container`, not exposed as a public API export. It is invoked automatically by the Proxy Getter)._
+await asyncEager.$ready;
+```

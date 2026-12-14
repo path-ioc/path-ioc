@@ -1,77 +1,82 @@
-# @path-ioc/container API 规范
+---
+title: "@path-ioc/container (实验包)"
+description: "@path-ioc/container 按需子图代理与四象限调度模式实验包 API 参考。"
+---
 
-> ⚠️ **定位与实验性声明**：`@path-ioc/container` 是作者早期为了对比分析传统 JS IoC 框架（如 InversifyJS、Awilix 等）的动态 getter 懒加载机制而实现的**概念对比与机制评测包**。其内部带有严格的单点访问与执行限制，**无生产级通用推荐价值，目前不计划继续迭代**。在生产工程中，请直接使用正统的 `@path-ioc/core` 与 `@path-ioc/unplugin`。
+# `@path-ioc/container`（实验包）
 
-`@path-ioc/container` 提供了按需子图切片（Subgraph Slicing）与四种策略/模式（Async / Turbo）调度实验。
+> [!NOTE]
+> `@path-ioc/container` 是用于评测基于 `Proxy` 属性拦截的按需子图切片（`demand`）与纯同步直通求值（`turbo`）机制的实验性扩展包，目前不作为常规生产工程的首选推荐。在生产应用中，请直接使用 `@path-ioc/core` 与 `@path-ioc/unplugin`。
+
+## 导出概览
+
+```ts
+import { createContainer, type CreateContainerOptions } from "@path-ioc/container";
+```
 
 ---
 
-## 物理不可调和律与设计哲学 (`async` vs `turbo`)
+## `createContainer(graph, options)`
 
-在 JavaScript/TypeScript 单线程模型中，**“异步初始化 (Async)”** 与 **“运行期动态依赖感知 (Dynamic Sensing)”** 在物理机制上是不可调和的：
+基于已由 `@path-ioc/core` `compileModuleGraph` 编译出的静态图，同步返回一个代理容器句柄。
 
-- **物理原因**：JS 的 Proxy Dynamic Getter（`c.foo`）是纯同步操作，无法在执行中暂停去等待异步微任务。
-  - **`async` 模式**：必须在唤醒前显式声明 `dependencies` 构建静态 DAG 图，才能编排拓扑顺序提前 `await`，获得 **100% 原生反应式拓扑并发**（通过 `Promise.all` 级联唤醒）；
-  - **`turbo` 模式**：**严禁任何异步 `main` 工厂**（若返回 Promise 直接抛出 `[Turbo Mode] Async module is not supported` 异常）。由于纯同步调用栈无需挂起等待，**完全支持免写 `dependencies`**，依托 Proxy Dynamic Getter 在访问属性时同步深搜并求值装配；若仅在运行期方法中相互引用，可自然避免死锁；但若在 `main` 初始化期发生同步强依赖闭环，会触发调用栈溢出或由静态 DFS Fail-Fast 报错拦截。
+```ts
+interface CreateContainerOptions {
+  strategy: "eager" | "demand";
+  mode: "async" | "turbo";
+}
 
----
+function createContainer(
+  graph: CompiledModuleGraph,
+  options: CreateContainerOptions,
+): Record<string, unknown>;
+```
 
-## 4 大调度范式矩阵
+## 四种调度组合
 
-通过 `strategy` (加载范围: `eager` | `demand`) 与 `mode` (执行引擎: `async` | `turbo`) 构成 4 种调度范式：
+`strategy` 控制初始化触发时机（启动即全量 vs 首次读取属性时按需切片），`mode` 控制执行模型（异步 `Promise` vs 纯同步 `Proxy` 直通）：
 
-| 范式 (`strategy` + `mode`) | 触发机制             | 核心物理特性                                                                                                                    | 适用场景说明          |
-| :------------------------- | :------------------- | :------------------------------------------------------------------------------------------------------------------------------ | :-------------------- |
-| **`eager` + `async`**      | 容器创建时立刻触发   | 全量 DAG 拓扑并发预热，挂载不可枚举的 `$ready: Promise<void>` 句柄                                                              | 全量异步预热评测      |
-| **`eager` + `turbo`**      | 容器创建时立刻触发   | 启动时全量拓扑纯同步求值；严禁异步 `main` 工厂（遇 Promise 抛错）；支持免写 `dependencies`                                      | 纯同步工具库测试      |
-| **`demand` + `async`**     | 外部按需访问属性触发 | 正向子图切片提取，属性访问返回 Promise。**注意**：存在串行互斥保护，必须串行 `await`，严禁 `Promise.all` 并发访问多个未就绪属性 | 按需异步切片实验      |
-| **`demand` + `turbo`**     | 外部按需访问属性触发 | 属性访问纯同步子图求值直通，零 Promise 延迟；**完全支持免写 `dependencies`**；严禁异步 `main` 工厂；遇环同样 Fail-Fast 报错     | 纯同步命令行/管线测试 |
+| `strategy` | `mode` | 返回属性读取语义 | 行为与约束 |
+| :--- | :--- | :--- | :--- |
+| `"eager"` | `"async"` | 读取已就绪属性返回实例值；容器挂载不可枚举的 `$ready: Promise<void>` | 创建容器时立即调用 `instantiateModuleContainer` 并发预热整张图；业务消费前需先 `await container.$ready`。 |
+| `"demand"` | `"async"` | 首次读取未初始化属性返回 `Promise<Value>`，已初始化属性直接返回值 | 读取属性时提取该节点正向依赖子图并异步初始化。**并发限制**：存在单活动子图互斥保护，同一时刻只能有一个异步子图处于初始化中，必须 `await container.a` 完成后再访问未就绪的 `container.b`，否则抛出并发冲突错误。 |
+| `"eager"` | `"turbo"` | 纯同步直接返回实例值 | 创建容器时按拓扑顺序纯同步求值全图。**禁止异步模块**：任何 `main` 返回 `Promise` 实例将立即抛出 `[Turbo Mode] Async module '...' is not supported in turbo mode.`。因容器自身传入的是 `Proxy`，未显式写 `dependencies` 的同步模块也可在读取属性时触发即时递归求值。 |
+| `"demand"` | `"turbo"` | 纯同步直接返回实例值（零 `Promise` 开销） | 创建容器时零初始化；首次访问 `container.foo` 时同步提取正向依赖子图并求值写回缓存。同样禁止任何异步 `main`。 |
 
----
+## 使用示例
 
-## 核心方法
+```ts
+import { compileModuleGraph } from "@path-ioc/core";
+import { createContainer } from "@path-ioc/container";
 
-### `createContainer(graph, options)`
+const graph = compileModuleGraph([
+  { key: "/infra/math", module: { main: () => ({ double: (n: number) => n * 2 }) } },
+  {
+    key: "/app/calc",
+    module: {
+      dependencies: ["math"],
+      main: (c) => ({ run: (n: number) => (c.math as { double(x: number): number }).double(n) }),
+    },
+  },
+]);
 
-创建指定策略与模式的高阶代理容器。
+// 按需纯同步子图容器
+const turboDemand = createContainer(graph, {
+  strategy: "demand",
+  mode: "turbo",
+});
 
-- **类型签名**：
-  ```typescript
-  function createContainer(
-    graph: CompiledModuleGraph,
-    options: CreateContainerOptions,
-  ): Record<string, unknown>;
-  ```
-- **配置项 (`CreateContainerOptions`)**：
-  - `strategy`: `'eager'` | `'demand'`（必填）
-  - `mode`: `'async'` | `'turbo'`（必填）
-  - _(注：`eager + async` 模式下返回的对象挂载了不可枚举的 `$ready: Promise<void>`)_
+// 首次访问 calc 时仅同步初始化 /infra/math -> /app/calc 子图
+const calc = turboDemand.calc as { run(n: number): number };
+console.log(calc.run(21)); // 42
+```
 
-- **使用示例**：
-  ```typescript
-  import { compileModuleGraph } from "@path-ioc/core";
-  import { createContainer } from "@path-ioc/container";
+```ts
+// 全量异步预热容器
+const asyncEager = createContainer(graph, {
+  strategy: "eager",
+  mode: "async",
+}) as Record<string, unknown> & { $ready: Promise<void> };
 
-  const graph = compileModuleGraph(rawModules);
-
-  // 纯同步按需直通容器（支持免写 dependencies）
-  const container = createContainer(graph, {
-    strategy: "demand",
-    mode: "turbo",
-  });
-
-  // 首次访问触发同步深搜装配
-  const service = container.myService;
-  ```
-
----
-
-## 内部核心机制：正向子图切片提取 (`extractSubModules`)
-
-在 `demand` 按需模式下，当调用方首次访问未初始化的属性（如 `container.UserPage`）时，容器并不会全量拉起所有模块，而是由内部算法函数 `extractSubModules` 执行顺藤摸瓜提取：
-
-1. **顺藤摸瓜**：从触达点出发，基于静态图中的 `resolvedDepsMap` 深度优先递归检索所有正向依赖；
-2. **提纯子图**：严格仅收集目标节点及其下游依赖模块，排除无关模块；
-3. **即刻编译装配**：将提取出的极简原始模块子集传递给 `compileModuleGraph(subModules)` 编译后就地装配。
-
-_(注：`extractSubModules` 属于 `@path-ioc/container` 内部算法实现，不对外作为公共 API 导出，由 `demand` 模式 Proxy Getter 自动调度。)_
+await asyncEager.$ready;
+```

@@ -1,217 +1,1249 @@
-# Path-IoC: The Complete LLM Knowledge Base & Architecture Reference
-
-> **Universal Modular DevTools & Pure Topological IoC Engine for Modern TypeScript**
-> Official Website: https://path-ioc.dev
-> GitHub: https://github.com/path-ioc/path-ioc
-> License: MIT
+# Path-IoC Complete Technical Documentation
 
 ---
+<!-- Source: /guide/why-path-ioc -->
 
-## 1. Executive Summary & Core Philosophy
+# Why Path-IoC
 
-### 1.1 What is Path-IoC?
-Path-IoC is a pure topological Inversion of Control (IoC) engine and universal modular architecture toolchain for modern TypeScript. Unlike traditional IoC containers (NestJS, InversifyJS, TSyringe) that rely on 2015-era experimental class decorators and runtime reflection metadata (`reflect-metadata`), Path-IoC leverages the physical file system hierarchy, first-class functions, and lexical closures to achieve:
-1. **Zero Decorators & Zero Runtime Reflection**: 100% compatible with modern AST type-stripping compilers (Vite, Rollup, esbuild, SWC, Node 22+ type stripping).
-2. **Microsecond Cold Starts (21.2 µs)**: High-speed DAG topological compilation. 50 modules are assembled in 21.2 microseconds, and 500 modules in 1.72 milliseconds.
-3. **Physical Path as Contract**: File paths naturally serve as abstract contracts (e.g., short name `userService` maps to `/services/user`). Eliminates thousands of fragile relative imports (`../../..`).
-4. **Universal Runtime Portability**: Runs seamlessly across Web Browsers, Vite, Webpack 5, Rspack, Node.js, and strict Serverless/Edge runtimes like Cloudflare Workers (where CPU cold-start limits are 10ms–50ms).
-5. **Pattern-Searchable Dependency Lookup (DL)**: Supports expressive service discovery via predicates: `dependencies: (all) => all.filter(...)`.
-6. **Zero-Config Type Generation**: Automatically synthesizes 100% accurate IDE type definitions on file save via unplugin AST scanning.
+Choose Path-IoC when you want to assemble TypeScript modules by name and schedule asynchronous dependencies topologically—without class decorators, `reflect-metadata`, scope hierarchies, or a centralized manual composition root.
 
----
+## Minimal Conceptual Surface
 
-## 2. The Three Generations of IoC: Evolution & Paradigms
+Path-IoC avoids inventing a heavy container DSL. The entire framework consists of three rules:
 
-```
-Thesis (Spring)           Antithesis (NestJS)          Synthesis (Path-IoC)
-[Java Class + JMM]   ->   [TS Decorator Illusion]  ->  [Dynamic Topology Mesh]
-OS Thread Blocking        Constructor Async Crash      Pure Factory Closures
-JSR-330 Annotations       Rigid @Module Trees          Physical Path Contracts
-JVM Bytecode / CGLIB      reflect-metadata Hell        DAG Topology Engine
+1. **Directories are keys**: Folders placed under `src/modules/` map automatically to a camelCase `shortName` and a globally unique `fullName`. Modules do not import each other via relative file paths.
+2. **Four module exports**: Each `index.ts(x)` exports a required `main` factory (sync or `async`) and up to three optional fields: `dependencies`, `order`, and `skip`.
+3. **Build-time types + runtime DAG**: `@path-ioc/unplugin` generates the global `ModularContainer` declaration during development and builds; `@path-ioc/core` compiles a static DAG once at startup and populates containers in microseconds.
+
+Everything else—request isolation, connection pool caching, route aggregation, and method-level AOP—uses plain JavaScript closures, array filtering, and native `Proxy` objects without extra framework APIs.
+
+```ts
+// src/modules/infra/logger/index.ts
+export const main = () => ({
+  info: (msg: string) => console.log(`[INFO] ${msg}`),
+});
 ```
 
-### 2.1 Generation 1: Spring Bean (Java OOP & JMM Native)
-- **Host Foundation**: Java Virtual Machine (JVM), runtime reflection (`Class.forName()`), bytecode manipulation (CGLIB, ASM), multithreaded memory model (JMM).
-- **Core Mechanism**: Class-level reflection and annotation-driven dependency injection (`@Component`, `@Autowired`).
-- **Limitation in JS**: Relies on thread-blocking I/O during startup. In single-threaded JavaScript, blocking the startup thread freezes the entire runtime.
-
-### 2.2 Generation 2: NestJS Provider (OOP Syntax Mimicry)
-- **Host Foundation**: Node.js HTTP servers (Express/Fastify).
-- **Core Mechanism**: Class decorators (`@Injectable()`, `@Module()`) and `reflect-metadata`.
-- **Architectural Friction**:
-  - Class `constructor()` cannot natively `await`, causing race conditions or forcing code into verbose `useFactory` dictionaries.
-  - TypeScript `interface` undergoes type erasure at compile time; cannot be used as runtime tokens without fake `abstract class` placeholders.
-  - Modern bundlers stripping types break `emitDecoratorMetadata`.
-  - Circular dependencies with asynchronous providers cause deadlocks in `forwardRef()`.
-
-### 2.3 Generation 3: Path-IoC Mesh (Dynamic Language & Bundler Native)
-- **Host Foundation**: ECMAScript Modules (ESM), First-class Functions, Lexical Closures, Bundler AST pipelines (Vite/Webpack/Rspack).
-- **Core Mechanism**:
-  - Modules are pure functions inside physical files.
-  - Physical paths serve as logical contracts.
-  - Dependency Lookup (DL) decouples instantiation from invocation.
-  - Topologically pre-heats asynchronous dependencies synchronously before runtime invocation via DAG compilation.
-
----
-
-## 3. Framework Comparison & Selection Matrix
-
-| Comparison Dimension | TS Decorator Style (NestJS / Inversify) | Regex Proxy Style (Awilix) | JVM Reflection (Java Spring) | Path-IoC (IoC-DL Mesh) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Foundation** | `reflect-metadata` + experimental decorators | Function `.toString()` regex parsing + Proxy | Bytecode + Reflection + JVM Cache | **Physical Path Contract + Pure Factory + DAG Engine** |
-| **Bundler Compatibility** | **Poor** (Vite / ESBuild type-stripping crashes) | Good | Native to JVM | **Exceptional** (Zero metadata, Vite/Webpack/Rspack native) |
-| **Async Initialization** | Serial dominant; Constructors cannot `await` | No async factory scheduling | Serial blocking threads | **Native DAG Parallel / Cascaded Preheat** (Microsecond lock-free) |
-| **AOP Capabilities** | Decorators limited to HTTP Controllers (Guards/Pipes) | None | AspectJ bytecode weaving | **Native Functional Proxies** across all domain modules |
-| **Circular Dependencies** | High risk (`forwardRef` deadlocks on async) | Synchronous properties only | 3-tier cache cycle resolution | **DFS Fail-Fast Interception** (Strict compile-time cycle detection) |
-| **Cold Boot Latency** | 200ms – 1500ms (Heavy reflection) | Medium | Constrained by JVM startup | **21.2 µs** (50 nodes); ideal for Serverless & Edge |
-| **Architectural Role** | Full-stack HTTP opinionated web framework | Standalone DI library | Enterprise full-stack Java platform | **Orthogonal Topological IoC Micro-Engine** |
-
-### 3.1 Objective Selection Guide: When to Use What
-- **Use NestJS When**: Your team strictly adheres to Java OOP conventions, wants a batteries-included monolithic framework dictating HTTP controllers, auth, Swagger, and microservice transports out-of-the-box, and is comfortable with high framework coupling.
-- **Use Path-IoC When**:
-  - You build **Massive, Complex Enterprise Systems (500+ modules, giant Monorepos, Domain-Driven Design)** that suffer from relative import hell (`../../..`), circular dependency deadlocks with async providers, or sluggish compilation.
-  - You develop **Vite / Webpack / Monorepo frontend applications** and require clean modular decoupling and non-invasive AOP without decorator compilation crashes.
-  - You target **Cloudflare Workers, Deno, Vercel Edge, or Serverless** where cold-start latency must be under 10ms (Path-IoC cold boots in 21.2 µs).
-  - You use modern orthogonal backends (**Hono, Fastify, Elysia, Nitro**) and require a clean, decoupled domain service layer.
-  - You need dynamic **plugin architecture with pattern-searchable service discovery**.
-
----
-
-## 4. Key Architectural Insights for Engineers
-
-### 4.1 Dependency Lookup (DL) vs. Dependency Injection (DI)
-Martin Fowler originally defined Dependency Injection (DI) as a specific subtype of Inversion of Control (IoC). The true foundational primitive is **Dependency Lookup (DL)**.
-- **The Toxic DX of Constructor DI**: Constructor injection (`constructor(private a: A, private b: B)`) binds **Instantiation Dependency** to **Invocation Dependency**. If Module A only calls Module B inside a method, why must B be fully instantiated before A can even be created? This false coupling causes 90% of circular dependency deadlocks.
-- **The Power of Pattern-Searchable DL**: Path-IoC provides lexical dependency lookup with filter capabilities:
-  ```typescript
-  // Pattern-searchable discovery
-  export const dependencies = (all: string[]) => all.filter(name => name.startsWith("plugin_"));
-  ```
-
-### 4.2 Why Interface is Not a Syntax Keyword
-In Java:
-```java
-EntityManager em = context.getBean(EntityManager.class); // Class token exists at runtime
-```
-In TypeScript, `interface EntityManager` vanishes at runtime. Creating fake `abstract class` placeholders to serve as runtime tokens is an anti-pattern.
-In information theory and computer science (Unix paths, URLs), **strings and hierarchical paths are the ultimate abstract contracts**. Path-IoC uses short names (`userService`) and file paths (`/services/user`) as canonical contracts, backed by automatic build-time AST type synthesis for 100% IDE type-safety.
-
-### 4.3 The Category Error & The DispatcherServlet Gateway Pattern
-Comparing NestJS to Path-IoC is an epistemological **Category Error**:
-- NestJS is an opinionated, all-inclusive HTTP application framework.
-- Path-IoC is an orthogonal, application-level Inversion of Control module system that benchmarks against and replaces native ES Module (`import/export`) coupling in business logic.
-
-**Architectural Law: Never Define Business Routes Outside the Container!**
-Writing manual route handlers in the web server entry file (e.g. `app.post('/orders', ...)`) in a Path-IoC project is the modern equivalent of writing raw Java Servlets outside Spring MVC. 
-In production backends:
-1. **Generic Gateway Entry (`src/index.ts`)**:
-   ```typescript
-   import { Hono } from "hono";
-   import { createModularContainer } from "virtual:modular-container";
-
-   const app = new Hono();
-
-   // Wildcard Gateway: Zero business routes in the entry; purely handles wildcard interception and request isolation
-   app.all("*", async (c) => {
-     // Seed lightweight request-scoped container with requestContext (~20 µs)
-     const container = await createModularContainer({ requestContext: c });
-     // Delegate directly to internal aggregator module
-     return await container.apiAggregator();
-   });
-
-   export default app;
-   ```
-2. **Container-Internal Aggregator & AOP**: `apiAggregator` matches incoming URLs via pattern-searchable DL and wraps executions inside unified AOP middleware for non-invasive authentication, telemetry, and error shielding.
-3. **Physical Path as URL Contract**: Business modules reside in `src/modules/api/order/index.ts` and automatically map to `/api/order`. No route decorators, no manual registration.
-
----
-
-## 5. Quick Start & Code Patterns
-
-### 5.1 Defining a Business Module (`src/modules/logger/index.ts`)
-```typescript
-// src/modules/logger/index.ts
-export const main = () => {
-  return {
-    info(msg: string) {
-      console.log(`[INFO] ${new Date().toISOString()} - ${msg}`);
-    },
-    error(msg: string) {
-      console.error(`[ERROR] ${new Date().toISOString()} - ${msg}`);
-    },
-  };
-};
-```
-
-### 5.2 Defining a Dependent Module (`src/modules/order/index.ts`)
-```typescript
-// src/modules/order/index.ts
-export const main = (container: ModularContainer) => {
-  // Destructure dependencies directly from the container with full IDE type safety!
-  const { logger } = container;
-
-  return {
-    createOrder(id: string, amount: number) {
-      logger.info(`Creating order ${id} for $${amount}`);
-      return { id, amount, status: "CREATED" };
-    },
-  };
-};
-
-// Declare topological dependencies for DAG preheating
+```ts
+// src/modules/domain/user-repo/index.ts
 export const dependencies = ["logger"];
+
+export const main = ({ logger }: ModularContainer) => ({
+  findById(id: string) {
+    logger.info(`Querying user ${id}`);
+    return { id, name: "Ada" };
+  },
+});
 ```
 
-### 5.3 Container Ignition (`src/main.ts`)
-```typescript
+## Five Engineering Principles
+
+1. **Paths and short names are the contract**: Business modules declare and consume dependencies by location-transparent `shortName` so moving parent folders breaks zero imports; architectural modules filter `fullName` prefixes to discover collections.
+2. **Clean build-runtime split**: `@path-ioc/unplugin` scans directories and emits `.d.ts` files; `@path-ioc/core` checks ambiguity, detects cycles via DFS, and sorts topology at runtime without forcing authors to register modules in manual topological order.
+3. **Compile once, zero microtasks on sync paths**: `compileModuleGraph` runs synchronously once on cold start; `instantiateModuleContainer` commits synchronous factories directly on the call stack (zero `Promise` allocation) while resolving same-level async branches concurrently via `Promise.all`.
+4. **Isolate via lightweight containers, reuse via closures**: Client apps run a single container; high-concurrency servers instantiate a fresh container per request (~`7.6 µs` for 50 nodes) and cache shared pools via plain JS closures (see [Server Isolation & Caching](/patterns/server-isolation)).
+5. **Aggregation and AOP in plain JavaScript**: Predicate `dependencies: (names) => names.filter(...)` paired with native `Proxy` implements auto-discovering gateways and method aspects without custom interceptor decorators (see [Aggregators & AOP](/patterns/aggregators-and-aop)).
+
+---
+<!-- Source: /guide/quick-start -->
+
+# Quick Start
+
+## 1. Install
+
+::: code-group
+
+```bash [pnpm]
+pnpm add @path-ioc/core
+pnpm add -D @path-ioc/unplugin
+```
+
+```bash [npm]
+npm install @path-ioc/core
+npm install -D @path-ioc/unplugin
+```
+
+```bash [yarn]
+yarn add @path-ioc/core
+yarn add -D @path-ioc/unplugin
+```
+
+:::
+
+## 2. Add the Bundler Plugin
+
+By default, the plugin scans `src/modules` and writes global type declarations to `types/ignore.modular.d.ts` (see [`@path-ioc/unplugin`](/api/unplugin) for custom path options).
+
+::: code-group
+
+```ts [Vite (vite.config.ts)]
+import { defineConfig } from "vite";
+import pathIoc from "@path-ioc/unplugin";
+
+export default defineConfig({
+  plugins: [pathIoc.vite()],
+});
+```
+
+```ts [Rolldown (rolldown.config.ts)]
+import { defineConfig } from "rolldown";
+import { rolldownPlugin as pathIoc } from "@path-ioc/unplugin";
+
+export default defineConfig({
+  plugins: [pathIoc()],
+});
+```
+
+```js [Webpack (webpack.config.js)]
+const { webpackPlugin: pathIoc } = require("@path-ioc/unplugin");
+
+module.exports = {
+  plugins: [pathIoc()],
+};
+```
+
+```js [Rspack (rspack.config.js)]
+const { rspackPlugin: pathIoc } = require("@path-ioc/unplugin");
+
+module.exports = {
+  plugins: [pathIoc()],
+};
+```
+
+```js [Rollup (rollup.config.js)]
+import { rollupPlugin as pathIoc } from "@path-ioc/unplugin";
+
+export default {
+  plugins: [pathIoc()],
+};
+```
+
+```ts [esbuild]
+import { build } from "esbuild";
+import { esbuildPlugin as pathIoc } from "@path-ioc/unplugin";
+
+await build({
+  entryPoints: ["src/main.ts"],
+  bundle: true,
+  outdir: "dist",
+  plugins: [pathIoc()],
+});
+```
+
+:::
+
+> [!TIP]
+> If your `tsconfig.json` (or `tsconfig.app.json` in Vite templates) restricts `"include": ["src"]`, add `"types"` so TypeScript picks up the generated global `ModularContainer` and `virtual:modular-container` declarations: `"include": ["src", "types"]`.
+
+## 3. Create Modules
+
+Create module directories under `src/modules/`, export a `main` factory from `index.ts`, and declare upstream dependencies by short name:
+
+```ts
+// src/modules/config/index.ts
+export const main = () => ({
+  appName: "Path-IoC App",
+});
+```
+
+```ts
+// src/modules/domain/greeter/index.ts
+export const dependencies = ["config"];
+
+export const main = ({ config }: ModularContainer) => ({
+  welcome(user: string) {
+    return `[${config.appName}] Hello, ${user}`;
+  },
+});
+```
+
+```ts
+// src/modules/app/bootstrap/index.ts (Starter module: startup logic stays inside the mesh)
+export const dependencies = ["greeter"];
+
+export const main = ({ greeter }: ModularContainer) => {
+  console.log(greeter.welcome("Ada"));
+  // [Path-IoC App] Hello, Ada
+};
+```
+
+## 4. Ignite the Container
+
+The host entrypoint acts strictly as an **ignition boundary**—calling `createModularContainer()` to wake the DAG and exiting immediately without leaking business calls outside the container:
+
+```ts
 // src/main.ts
 import { createModularContainer } from "virtual:modular-container";
 
-// One-line container ignition: unplugin coordinates DAG topological resolution
-const container = await createModularContainer();
-const { order } = container;
+await createModularContainer();
+```
 
-order.createOrder("ORD_101", 99);
+`createModularContainer` compiles and caches the static module graph on its first run, then executes `config` → `greeter` → `bootstrap` in topological order so application orchestration stays closed inside the module mesh.
+
+---
+<!-- Source: /core/module-and-naming -->
+
+# Module Protocol & Naming
+
+This page covers every runtime contract in `@path-ioc/core`.
+
+## Mapping Paths to `shortName` & `fullName`
+
+Every folder under `modulesPath` (default `src/modules`) containing `index.ts` or `index.tsx` defines a module. Path-IoC takes the leaf folder name, **preserves the original case of the first character**, and converts the remainder via `camelCase` to form `shortName`; prepending the normalized parent directory produces the globally unique `fullName`:
+
+| Relative path under `src/modules` | `shortName` | `fullName` |
+| :--- | :--- | :--- |
+| `logger/index.ts` | `logger` | `/logger` |
+| `infra/db-pool/index.ts` | `dbPool` | `/infra/dbPool` |
+| `api/user/get-info/index.ts` | `getInfo` | `/api/user/getInfo` |
+| `components/UserCard/index.tsx` | `UserCard` | `/components/UserCard` |
+
+Preserving the leading character's case keeps PascalCase React component folders directly usable as JSX tags when destructured inside other modules (`const { UserCard } = modularContainer; <UserCard />`), while normalizing kebab-case folders (`db-pool`) into valid JavaScript identifiers (`dbPool`).
+
+### Dual Binding & Collision Handling
+
+Once `main` resolves, its return value is **always bound to `container[fullName]`**, and **bound to `container[shortName]`** whenever `shortName` is unique across the graph and `container` does not already define an own property of that name.
+
+When two folders share the same `shortName` (for example `/client/auth` and `/admin/auth`):
+1. **Type generation**: `ignore.modular.d.ts` drops the ambiguous `"auth"` short key, exposing only the two `fullName` keys;
+2. **Graph compilation**: Compilation succeeds if no module lists `"auth"` in `dependencies`; as soon as any module declares `dependencies = ["auth"]`, `compileModuleGraph` throws an ambiguity error listing both conflicting paths so you can rename the folders (e.g. `client-auth` and `admin-auth`).
+
+## The Four Module Exports (`IOCModule`)
+
+```ts
+export interface IOCModule {
+  main: (
+    modularContainer: Record<string, unknown> & { $logs?: string[] },
+    moduleDeclarationNames: string[],
+  ) => Promise<unknown> | unknown;
+  dependencies?: string[] | ((moduleDeclarationNames: string[]) => string[]);
+  order?: number;
+  skip?: boolean;
+}
+```
+
+| Export | Required | Default | Behavior |
+| :--- | :---: | :--- | :--- |
+| `main` | **Yes** | — | Factory function receiving `container` and all registered `fullName` strings. Required even when `skip: true` (used for validation and return-type inference). |
+| `dependencies` | No | `[]` | **Initialization-time upstream dependencies** as a string array (prefer `shortName`) or a predicate `(moduleNames: string[]) => string[]`. Self-references are ignored; cycles throw a DFS diagnostic with the full cycle path. |
+| `order` | No | `99999` | Tie-breaker priority among peers without a direct or transitive `dependencies` edge; lower numbers run earlier (topological edges always override `order`). |
+| `skip` | No | `false` | When `true`, skips calling `main` at runtime and preserves pre-populated seed values on the target container (e.g. per-request HTTP context). |
+
+> [!NOTE]
+> **Initialization dependencies vs. call-time reads**: Only list dependencies that `main` reads or wraps immediately during assembly. Collaborators read inside returned methods or React components at call time do not form initialization cycles even when two services call each other's methods at runtime.
+
+## Zero-Promise Sync Fast-Path & Concurrent Async DAG
+
+`instantiateModuleContainer` dynamically picks between two execution paths:
+
+- **Synchronous fast-path**: When all declared dependencies of a module have already settled synchronously in the current cycle's `instantiated` set and `main` returns a non-Thenable value, the result is written directly on the synchronous call stack with **zero `Promise` allocation and zero microtask queuing**. Fully synchronous graphs also bypass `Promise.all` at the top level.
+- **Concurrent async DAG path**: When `main` returns a `Promise` or waits on pending async dependencies, its in-flight `Promise` is deduplicated per container (executing `main` once), independent async branches resolve in parallel via `Promise.all`, and resolved values are unwrapped onto `container` before downstream modules run.
+- **Timing trace (`$logs`)**: Each container automatically records per-module initialization durations in `container.$logs` (`string[]`) for cold-start profiling.
+
+---
+<!-- Source: /core/types-and-runtime -->
+
+# Types & Runtime Modes
+
+Path-IoC places **directory scanning and type emission** in `@path-ioc/unplugin` and **DAG compilation and container population** in bundler-free `@path-ioc/core`.
+
+## Automatic Global Types (`ignore.modular.d.ts`)
+
+On build startup and directory changes during development, `@path-ioc/unplugin` emits global interface augmentations to `<typeFileOutput>/ignore.modular.d.ts` (default `types/ignore.modular.d.ts`):
+
+```ts
+// types/ignore.modular.d.ts (auto-generated, do not edit)
+/// <reference types="@path-ioc/unplugin/virtual" />
+
+declare global {
+  interface ModuleMap {
+    "/infra/dbPool": typeof import("../src/modules/infra/db-pool/index");
+    "dbPool": typeof import("../src/modules/infra/db-pool/index");
+  }
+  interface ModularContainer {
+    "/infra/dbPool": Awaited<ReturnType<typeof import("../src/modules/infra/db-pool/index")["main"]>>;
+    "dbPool": Awaited<ReturnType<typeof import("../src/modules/infra/db-pool/index")["main"]>>;
+  }
+}
+
+export {};
+```
+
+- **Automatic `Promise` unwrapping**: `Awaited<ReturnType<...>>` exposes the settled value type on `ModularContainer` regardless of whether an upstream `main` is sync or `async`.
+- **0ms HMR folder-set short-circuit**: The generator caches a `Set<string>` of discovered module folders. Editing code inside an existing module leaves the folder set unchanged—and TypeScript already tracks changes to `typeof import(...)` return types automatically—so generation exits immediately with **zero disk writes**. The file is rewritten only when module folders are added, deleted, or renamed (coalesced via a trailing runner).
+- **Automatic `.gitignore` rule**: If a root `.gitignore` exists without `ignore.*`, the plugin appends `ignore.*` automatically.
+
+## Mode 1: Bundler Virtual Module (`virtual:modular-container`)
+
+Across Vite, Rolldown, Rollup, esbuild (via `import.meta.glob`) and Webpack, Rspack (via `require.context`), the virtual module exports `modules` and a graph-caching `createModularContainer` factory:
+
+```ts
+// Host entrypoint: one-line ignition reusing the cached compiled graph
+import { createModularContainer } from "virtual:modular-container";
+
+await createModularContainer();
+```
+
+To populate a fixed exported object reference in place (common in browser SPAs), import `modules` and call `initialize` from `@path-ioc/core`:
+
+```ts
+import { initialize } from "@path-ioc/core";
+import { modules } from "virtual:modular-container";
+
+export const modularContainer = {} as ModularContainer;
+await initialize(modules, modularContainer);
+```
+
+## Mode 2: Standalone `@path-ioc/core` (No Bundler / Node CLI)
+
+In plain Node.js (`--experimental-strip-types` / `tsx`), Bun, or Deno scripts running without a bundler, pass module entries directly to `compileModuleGraph` (or load `index.ts` files dynamically with `node:fs`):
+
+```ts
+import { compileModuleGraph, instantiateModuleContainer } from "@path-ioc/core";
+
+// 1. Compile static DAG once on startup
+const graph = compileModuleGraph([
+  { key: "/infra/clock", module: { main: () => ({ now: () => Date.now() }) } },
+  {
+    key: "/app/bootstrap",
+    module: {
+      dependencies: ["clock"],
+      main: (c) => {
+        console.log("Started at:", (c.clock as { now(): number }).now());
+      },
+    },
+  },
+]);
+
+// 2. Ignite the graph (business execution stays closed inside /app/bootstrap)
+await instantiateModuleContainer(graph, {});
+```
+
+---
+<!-- Source: /core/slicing-and-pack -->
+
+# Slicing & Packaging
+
+## Deterministic Module Slicing (Trailing Brace Whitelist)
+
+In multi-app monorepos, `modulesPath` in both `@path-ioc/unplugin` and `@path-ioc/pack` accepts a single-level brace whitelist at the end of a static base path to scan and bundle only selected top-level subdirectories:
+
+```ts
+// vite.config.ts
+import { defineConfig } from "vite";
+import pathIoc from "@path-ioc/unplugin";
+
+const slice = process.env.WEB_MODULES; // e.g. "core,billing"
+
+export default defineConfig({
+  plugins: [
+    pathIoc.vite({
+      modulesPath: slice ? `src/modules/{${slice}}` : "src/modules",
+    }),
+  ],
+});
+```
+
+- Only whitelisted folders enter `virtual:modular-container` and `ignore.modular.d.ts`; excluded folders are completely omitted from the bundle (provided modules do not use cross-module relative `import` statements);
+- Module `fullName` keys remain relative to the static prefix `src/modules` (e.g. `/core/auth`), matching full builds;
+- **Strict syntax**: Only exact static paths (`"src/modules"`) or trailing single-level braces (`"src/modules/{a,b}"`) are allowed. Wildcards (`*`, `?`, `[]`) and mid-path or nested braces throw on startup.
+
+## Packaging Standalone npm Module Libraries (`@path-ioc/pack`)
+
+`@path-ioc/pack` bundles a module directory into a distributable `.tgz` npm package complete with `.d.ts` declarations (including global `ModularContainer` augmentation), a `modules` registry export, and optional JS obfuscation.
+
+```bash
+pnpm add -D @path-ioc/pack
+```
+
+> [!WARNING]
+> `modularPackPlugin` overrides Vite's `build.lib` and `outDir` (default `"dist-plugin"`) and runs `npm pack`. Place it in a **dedicated packaging config** such as `vite.config.pack.ts` rather than your main application `vite.config.ts`.
+
+```ts
+// vite.config.pack.ts
+import { defineConfig } from "vite";
+import { modularPackPlugin } from "@path-ioc/pack";
+
+export default defineConfig({
+  plugins: [
+    modularPackPlugin({
+      modulesPath: "src/modules/{shared,auth}",
+      outDir: "dist-plugin",
+      // Obfuscation is enabled by default; set MODULAR_OBFUSCATE=false for readable JS output
+    }),
+  ],
+});
+```
+
+A host application consumes the published package by merging its exported `modules` array with local `modules`; global `ModularContainer` types merge automatically:
+
+```ts
+import { compileModuleGraph, instantiateModuleContainer } from "@path-ioc/core";
+import { modules as localModules } from "virtual:modular-container";
+import { modules as sharedModules } from "@my-org/shared-modules";
+
+const graph = compileModuleGraph([...sharedModules, ...localModules]);
+
+// Host entrypoint strictly ignites the graph (or passes { requestContext: c } per request)
+await instantiateModuleContainer(graph, {});
+```
+
+---
+<!-- Source: /patterns/server-isolation -->
+
+# Server Isolation & Caching
+
+> [!NOTE]
+> The patterns below use only Path-IoC's base module protocol and standard JavaScript closures—**no framework scope APIs or adapter packages are required**.
+
+In single-threaded Node.js and Cloudflare Workers runtimes, concurrent requests share process memory. Two orthogonal practices provide **strict per-request context isolation** alongside **cross-request connection pool reuse**.
+
+## 1. Type the Request Context (`skip: true`, Zero Dependency Declaration)
+
+Create a placeholder module with `skip = true` solely so `@path-ioc/unplugin` types `requestContext` on the global `ModularContainer` interface (runtime execution of `main` is skipped):
+
+```ts
+// src/modules/request-context/index.ts
+import type { Context } from "hono";
+
+export type AppEnv = { Bindings: { DATABASE_URL: string } };
+
+export const skip = true;
+export const main = (): Context<AppEnv> => ({}) as Context<AppEnv>;
+```
+
+> [!TIP]
+> **Do not list `requestContext` in `dependencies`**: Because `{ requestContext: c }` is already present on the seed object before `instantiateModuleContainer` starts (just like built-in globals such as `Math` or `JSON`), modules simply destructure `{ requestContext }` from `container` without declaring `"requestContext"` in `dependencies`.
+
+## 2. Two Hono Host Integration Patterns
+
+Call `createModularContainer({ requestContext: c })` **once per incoming HTTP request** (reusing the cached static graph—~`7.6 µs` for 50 synchronous nodes). `instantiateModuleContainer` tracks execution in a per-call `instantiated` set so every non-`skip` business module runs fresh per request.
+
+### Pattern A (Recommended): `app.use` Middleware + `context.res` Pure Ignition
+
+Hono's `Context` provides a `c.res` setter (which merges prepared headers and marks `c.finalized = true`), and `app.use` middleware allows returning `Promise<void>`. A starter module inside the mesh writes `requestContext.res` directly, keeping **the Hono host file 100% unaware of any internal module names**:
+
+```ts
+// 1. In-mesh gateway starter: src/modules/gateway/http-starter/index.ts
+export const dependencies = (names: string[]) =>
+  names.filter((n) => n.startsWith("/api/"));
+
+export const main = async (container: ModularContainer, names: string[]) => {
+  const { requestContext } = container;
+  const path = requestContext.req.path;
+  const routes = new Set(names.filter((n) => n.startsWith("/api/")));
+
+  if (routes.has(path)) {
+    const handler = (container as unknown as Record<string, () => Promise<Response>>)[path];
+    requestContext.res = await handler(); // Finalizes Hono Context directly
+  }
+};
+```
+
+```ts
+// 2. Hono host entrypoint: src/index.ts (pure ignition, zero internal module references)
+import { Hono } from "hono";
+import { createModularContainer } from "virtual:modular-container";
+import type { AppEnv } from "./modules/request-context";
+
+const app = new Hono<AppEnv>();
+
+app.use("*", async (c, next) => {
+  await createModularContainer({
+    requestContext: c,
+  } as Partial<ModularContainer> as ModularContainer);
+
+  // Fall through to static assets or legacy routes if the mesh did not claim the path
+  if (!c.finalized) await next();
+});
+
+export default app;
+```
+
+### Pattern B (Alternative): `app.all` Explicit Gateway Return
+
+When the host layer performs outer response post-processing (such as full-payload encryption wrappers or attaching debug envelopes) or targets tooling that requires an explicit `return Response` from route handlers, delegate to a single gateway aggregator:
+
+```ts
+// src/index.ts
+app.all("/api/*", async (c) => {
+  const container = await createModularContainer({
+    requestContext: c,
+  } as Partial<ModularContainer> as ModularContainer);
+
+  return container.apiDispatcher();
+});
+```
+
+## 3. Reuse Heavy Connections Across Requests (`memoizeModule`)
+
+Database pools and Redis clients should initialize once per process. Wrap their `main` factory with a plain JavaScript closure:
+
+```ts
+// src/utils/memoize-module.ts
+export const memoizeModule = <
+  Result,
+  T extends (container: ModularContainer, moduleNames: string[]) => Result,
+>(
+  main: T,
+): T => {
+  let result: Result;
+  let initialized = false;
+
+  return ((container: ModularContainer, moduleNames: string[]) => {
+    if (!initialized) {
+      const val = main(container, moduleNames);
+      // Evict rejected Promises so subsequent requests can retry after transient network failures
+      if (val !== null && (typeof val === "object" || typeof val === "function") && "then" in val) {
+        (val as unknown as Promise<unknown>).catch(() => {
+          initialized = false;
+          result = undefined as unknown as Result;
+        });
+      }
+      result = val;
+      initialized = true;
+    }
+    return result;
+  }) as T;
+};
+```
+
+Apply it to an infrastructure module (no `dependencies` needed):
+
+```ts
+// src/modules/infra/db/index.ts
+import { memoizeModule } from "../../../utils/memoize-module";
+
+export const main = memoizeModule(({ requestContext }: ModularContainer) => {
+  // Read immutable worker env bindings on first request (or process.env on Node.js)
+  return createDbClient(requestContext.env.DATABASE_URL);
+});
+```
+
+> [!WARNING]
+> **Closure boundary**: Because `memoizeModule` caches its return value across all requests, only read process-invariant configuration (`process.env` or immutable worker `requestContext.env` bindings). Never capture request-specific values such as `requestContext.req.header("Authorization")`.
+
+---
+<!-- Source: /patterns/aggregators-and-aop -->
+
+# Aggregators & AOP
+
+> [!NOTE]
+> Path-IoC has no custom `@Controller` or `@UseInterceptors` decorators. Passing a filter function to `dependencies` lets you build auto-discovering aggregators and method-level aspects using standard `Array.prototype.filter` and `Proxy`.
+
+## 1. Dynamic Aggregators (Routes, Widgets, ORM Schemas)
+
+Adding a new API endpoint, form widget, or ORM entity requires only creating a folder under the matching directory—the aggregator discovers it by path prefix without updating a central registry file.
+
+```ts
+// src/modules/api/users/get-user/index.ts  (fullName: "/api/users/getUser")
+export const dependencies = ["db"];
+
+export const main = ({ requestContext, db }: ModularContainer) => {
+  return async () => {
+    const id = requestContext.req.query("id") ?? "";
+    return requestContext.json(await db.findUser(id));
+  };
+};
+```
+
+```ts
+// src/modules/gateway/api-dispatcher/index.ts
+export const dependencies = (names: string[]) =>
+  names.filter((n) => n.startsWith("/api/"));
+
+export const main = (container: ModularContainer, names: string[]) => {
+  const routes = new Set(names.filter((n) => n.startsWith("/api/")));
+
+  return async () => {
+    const path = container.requestContext.req.path;
+    if (!routes.has(path)) {
+      return container.requestContext.json({ error: "Not Found" }, 404);
+    }
+    const handler = (container as unknown as Record<string, () => Promise<Response>>)[path];
+    return handler();
+  };
+};
+```
+
+## 2. Non-Invasive AOP Aspects (Native `Proxy` Weaving)
+
+Because modules read collaborators from `container` rather than importing files directly, an aspect module declares target paths in `dependencies`—guaranteeing **all target modules initialize before the aspect runs**. Replacing those container entries with a `Proxy` intercepts downstream calls transparently.
+
+```ts
+// src/modules/aspect/domain-telemetry/index.ts
+const isDomain = (name: string) => name.startsWith("/domain/");
+
+export const dependencies = (names: string[]) => ["logger", ...names.filter(isDomain)];
+
+export const main = (container: ModularContainer, names: string[]) => {
+  const { logger } = container;
+  const raw = container as unknown as Record<string, unknown>;
+
+  for (const fullName of names.filter(isDomain)) {
+    const original = raw[fullName];
+    if (typeof original !== "object" || original === null) continue;
+
+    const proxied = new Proxy(original, {
+      get(target, prop, receiver) {
+        const fn = Reflect.get(target, prop, receiver);
+        if (typeof fn !== "function") return fn;
+
+        return (...args: unknown[]) => {
+          const start = performance.now();
+          const log = () =>
+            logger.info(`${fullName}.${String(prop)} ${(performance.now() - start).toFixed(2)}ms`);
+
+          try {
+            const res = fn.apply(target, args);
+            return res && typeof res === "object" && "then" in res
+              ? (res as Promise<unknown>).finally(log)
+              : (log(), res);
+          } catch (err) {
+            log();
+            throw err;
+          }
+        };
+      },
+    });
+
+    // Update both fullName and the unambiguous shortName binding
+    raw[fullName] = proxied;
+    const shortName = fullName.split("/").pop()!;
+    if (raw[shortName] === original) {
+      raw[shortName] = proxied;
+    }
+  }
+};
+```
+
+## 3. Starter Modules (One-Line Host Ignition, Self-Contained Mesh)
+
+A starter module sits at the leaf of the DAG: it declares upstream dependencies and triggers host side effects (mounting a React root, starting a queue consumer, scheduling cron jobs) without returning a service value. Keeping startup inside a starter module reduces `src/main.ts` to a pure one-line `await createModularContainer()` ignition boundary with zero business logic leaked outside the container:
+
+```tsx
+// src/modules/app/mount-root/index.tsx
+import React from "react";
+import { createRoot } from "react-dom/client";
+
+export const dependencies = ["AppRoot"];
+
+export const main = ({ AppRoot }: ModularContainer) => {
+  createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <AppRoot />
+    </React.StrictMode>,
+  );
+};
+```
+
+---
+<!-- Source: /patterns/react-testing-and-pitfalls -->
+
+# React HMR, Testing & Pitfalls
+
+## 1. React Component Modules (Preserving Vite HMR)
+
+Vite's React Fast Refresh requires files to **export named PascalCase component functions** to recognize HMR boundaries. Name the folder in PascalCase (preserving its uppercase `shortName`), export both the named component and `main`, and destructure collaborators **inside the component body**:
+
+```tsx
+// src/modules/components/UserProfileCard/index.tsx
+import React from "react";
+import { modularContainer } from "../../../container";
+
+// 1. Named export preserves Vite React Fast Refresh HMR boundary
+export const UserProfileCard: React.FC<{ userId: string }> = ({ userId }) => {
+  // 2. Destructure inside the component body (never at file top level before initialize runs)
+  const { UserAvatar, i18n } = modularContainer;
+
+  return (
+    <section>
+      <UserAvatar userId={userId} />
+      <span>{i18n.t("user.profile")}</span>
+    </section>
+  );
+};
+
+// 3. Export main so Path-IoC mounts modularContainer.UserProfileCard
+export const main = () => UserProfileCard;
+export const dependencies = ["UserAvatar", "i18n"];
+```
+
+## 2. Unit & Integration Testing
+
+Because modules are plain factory functions, no special test container API is needed:
+
+- **Direct `main` unit tests**: Import `main` and pass a plain object literal with mock properties—zero bundler or container setup:
+  ```ts
+  import { expect, it, vi } from "vitest";
+  import { main as createOrderService } from "../src/modules/domain/order-service";
+
+  it("places an order and sends mail", async () => {
+    const mockContainer = {
+      db: { insert: vi.fn().mockResolvedValue({ id: "1" }) },
+      mailer: { send: vi.fn() },
+    } as unknown as ModularContainer;
+
+    const service = createOrderService(mockContainer);
+    expect((await service.place("pro")).id).toBe("1");
+  });
+  ```
+- **Topological integration tests**: In Vitest (configured with `pathIoc.vite()`), import `modules` from `virtual:modular-container`, replace specific infrastructure entries via `modules.map(...)`, and run `compileModuleGraph` + `instantiateModuleContainer` to verify real domain wiring and AOP aspects together.
+
+## 3. Seven Pitfalls to Avoid
+
+1. **Never leak business logic into the host entrypoint (treating the container as an external Service Locator)**: Do not write `const c = await createModularContainer(); c.orderService.create(...)` in `src/main.ts`. Pulling concrete business services outside the mesh bypasses topological ordering, risks running outside AOP weaving boundaries, and couples business orchestration to the host script. Place startup orchestration inside a starter module (`src/modules/app/bootstrap/index.ts`) so `src/main.ts` remains a pure one-line ignition boundary (or a single wildcard gateway forwarder in HTTP servers).
+2. **Never `import` directly across IoC module folders**: Relative imports bypass `Proxy` aspects and test doubles, and pull excluded modules into sliced builds (`modulesPath: "src/modules/{slice}"`). Private helpers inside the *same* module folder (`./helper.ts`) are fine.
+3. **Never destructure `modularContainer` at file top level**: `import.meta.glob(..., { eager: true })` evaluates module files before `initialize()` runs, yielding `undefined`. Destructure inside `main` or inside React components/Hooks.
+4. **Avoid hardcoding `fullName` in business `dependencies`**: Use location-transparent `shortName` (`"dbPool"`) in business modules; reserve `fullName` prefixes (`"/api/*"`) for aggregators and aspects.
+5. **Never capture per-request data inside `memoizeModule`**: Process-level closures are shared across requests; never read or store `req.header("Authorization")` or user session state inside them.
+6. **Do not hide missing dependencies behind null checks**: Avoid `{UserAvatar && <UserAvatar />}`; declare `"UserAvatar"` in `dependencies` so misconfigured slices fail fast at startup.
+7. **Never omit the `main` function export**: Every module folder—including side-effect starters and `export const skip = true` placeholders—must export `export const main = () => ...`.
+
+---
+<!-- Source: /api/core -->
+
+# `@path-ioc/core`
+
+`@path-ioc/core` provides static dependency graph compilation and topological container instantiation. Compatible with browsers, Node.js, Bun, Deno, and Cloudflare Workers.
+
+## Exports
+
+```ts
+import {
+  compileModuleGraph,
+  instantiateModuleContainer,
+  initialize,
+  type IOCModule,
+  type ModuleDeclaration,
+  type CompiledModuleGraph,
+} from "@path-ioc/core";
 ```
 
 ---
 
-## 6. Package Ecosystem
-- `@path-ioc/core`: Minimalist topological graph compiler, DFS topological sorting, and dependency lookup runtime.
-- `@path-ioc/unplugin`: Universal build plugin for Vite, Webpack, Rspack, and Rollup. Performs AST scanning and virtual type synthesis (`ModularContainer`).
-- `@path-ioc/container`: Experimental comparison package exploring synchronous getter lazy loading (`demand`/`turbo`). Not recommended for production.
-- `@path-ioc/pack`: Dedicated Vite plugin for packaging mesh modules into distributable standalone npm packages (`dist-plugin`, obfuscation).
+## Functions
+
+### `compileModuleGraph(modules)`
+
+Synchronously parses module keys and short names, validates missing or ambiguous dependencies, detects cycles via DFS, and returns an immutable topologically sorted graph.
+
+```ts
+function compileModuleGraph(
+  modules: { key: string; module: IOCModule }[],
+): CompiledModuleGraph;
+```
+
+- **`modules`**: Array of module entries where `key` is the logical path (e.g. `"/infra/db-pool"` or `"dbPool"`) and `module` implements `IOCModule`.
+- **Returns**: `CompiledModuleGraph`, safe to cache for the lifetime of a process and reuse across container instantiations.
+- **Throws**: On unparseable keys, non-function `main`, invalid `dependencies` shape, duplicate `fullName`, missing dependency keys, ambiguous `shortName` references, or circular dependencies (see [Errors](/reference/errors)).
+
+### `instantiateModuleContainer(compiledGraph, modularContainer)`
+
+Executes non-`skip` module `main` factories in topological order from a `CompiledModuleGraph` and binds return values onto `modularContainer` under `fullName` and unambiguous `shortName` keys.
+
+```ts
+function instantiateModuleContainer(
+  compiledGraph: CompiledModuleGraph,
+  modularContainer: Record<string, unknown> & { $logs?: string[] },
+): Promise<void>;
+```
+
+- **`compiledGraph`**: Output of `compileModuleGraph`.
+- **`modularContainer`**: Target object to populate (may carry seed properties such as `{ requestContext: c }`). Initializes `$logs: string[]` automatically if absent.
+- **Execution behavior**: Modules whose upstream dependencies are already synchronously ready and whose `main` returns a non-Thenable value commit synchronously in place with zero `Promise` allocation; asynchronous branches resolve concurrently via `Promise.all`.
+
+### `initialize(modules, modularContainer)`
+
+Convenience helper calling `compileModuleGraph(modules)` followed by `await instantiateModuleContainer(compiledGraph, modularContainer)`. Suitable for one-shot client startup; servers creating containers per request should use graph-caching `createModularContainer` or call the two stages separately.
+
+```ts
+function initialize(
+  modules: { key: string; module: IOCModule }[],
+  modularContainer: Record<string, unknown> & { $logs?: string[] },
+): Promise<void>;
+```
 
 ---
 
-## 7. Deep Dive: Path-IoC vs. InferDI (The "No Build Step" Fallacy)
+## Types
 
-### 7.1 Does "No Build Step" Equal "Lightweight"?
-InferDI claims zero dependencies and no build plugins. However, in software engineering, omitting a one-time build-time plugin shifts the burden to developers as manual wiring overhead:
-- **$O(N)$ Composition Root Scaling**: Every new module in InferDI requires manually editing a centralized `container.ts`, adding imports, preserving topological registration order, and chaining `.register()`. In Path-IoC, daily business module addition is $O(1)$—zero central wiring files, zero relative imports.
-- **Type-State Accumulator Limitations**: InferDI relies on TypeScript recursive generic accumulator types (`Container<T & { ... }>`). When attempting dynamic lookup or pattern matching (`allTokens.filter(...)`), TypeScript types collapse to `any`. Path-IoC compiles ambient `.d.ts` types via AST scanning, maintaining full IDE intellisense across dynamic discovery.
-- **Three Canonical Dependency Lookup Patterns**:
-  1. *AOP Dynamic Decorator Pattern*: `dependencies: (all) => all.filter(k => k.endsWith('Service'))` enables universal tracing and metrics without invasive class inheritance.
-  2. *Aggregator Pattern*: Collecting heterogeneous modules (e.g. routes, plugins) into a single composite without coupling.
-  3. *Starter Ignition Pattern*: Terminal bootstrap modules that drive execution from inside the mesh rather than treating the container as an external service locator.
+### `IOCModule`
+
+Contract exported by each module's `index.ts(x)`:
+
+```ts
+interface IOCModule {
+  main: (
+    modularContainer: Record<string, unknown> & { $logs?: string[] },
+    moduleDeclarationNames: string[],
+  ) => Promise<unknown> | unknown;
+  dependencies?: string[] | ((moduleDeclarationNames: string[]) => string[]);
+  order?: number; // Default 99999; lower values dispatch earlier among unconstrained peers
+  skip?: boolean; // Default false; skips invoking main when true
+}
+```
+
+### `ModuleDeclaration`
+
+Normalized metadata node inside a compiled graph:
+
+```ts
+interface ModuleDeclaration {
+  name: string; // Derived shortName (preserves leading character case + camelCase)
+  fullName: string; // Unique normalized path (e.g. "/domain/orderService")
+  main: IOCModule["main"];
+  dependencies: string[]; // Evaluated dependency names
+  order: number;
+  skip?: boolean;
+  rawModule: IOCModule;
+}
+```
+
+### `CompiledModuleGraph`
+
+Static graph structure returned by `compileModuleGraph`:
+
+```ts
+interface CompiledModuleGraph {
+  sortedDeclarations: ModuleDeclaration[]; // Topologically ordered declarations
+  resolvedDepsMap: Map<string, string[]>; // fullName -> resolved dependency fullNames
+  fullNameToModuleMap: Map<string, ModuleDeclaration>;
+  moduleDeclarationNames: string[]; // All module fullName keys
+  shortNameToFullNameMap: Map<string, string | null>; // Unique shortName -> fullName, or null on collision
+}
+```
+
+---
+<!-- Source: /api/unplugin -->
+
+# `@path-ioc/unplugin`
+
+`@path-ioc/unplugin` integrates with Vite, Rolldown, Webpack, Rspack, Rollup, and esbuild to scan module directories, emit `ignore.modular.d.ts`, and expose the `virtual:modular-container` module.
+
+## Exports
+
+```ts
+import pathIoc, {
+  PathIocPlugin,
+  vitePlugin,
+  rolldownPlugin,
+  webpackPlugin,
+  rspackPlugin,
+  rollupPlugin,
+  esbuildPlugin,
+  type PathIocPluginOptions,
+  type PathIocVitePlugin,
+  type PathIocPluginType,
+} from "@path-ioc/unplugin";
+```
+
+The default export `pathIoc` exposes the same bundler factories as methods: `pathIoc.vite(options)`, `pathIoc.rolldown(options)`, `pathIoc.webpack(options)`, `pathIoc.rspack(options)`, `pathIoc.rollup(options)`, and `pathIoc.esbuild(options)`.
 
 ---
 
-## 8. Scope Isolation: Rejecting Scope Concept Inflation
+## Options (`PathIocPluginOptions`)
 
-### 8.1 Why Native ESM Singletons Fail on Multi-Tenant Servers
-- Single-threaded Event Loop interleaves concurrent HTTP requests. Writing to an ESM singleton property (`logger.tenantId = 'Alice'`) causes state leakage when concurrent request B overwrites it during async I/O suspension.
-- Async Top-Level Await locks the process upon startup network failures.
-- Concurrently executed test suites contaminate global module cache.
+```ts
+interface PathIocPluginOptions {
+  typeFileOutput?: string;
+  modulesPath?: string;
+}
+```
 
-### 8.2 The Historical Misconception: Spring Reality vs. TypeScript Cargo Cult
-- **Spring Core is 99.9% Singleton**: Request scopes (`@RequestScope`) do not exist in `spring-core`/`spring-beans`; they are web-aware extensions in `spring-web`. In enterprise production, Java teams rarely use `@RequestScope`.
-- **Java's Thread-per-Request Concurrency**: Concurrency isolation in Java is provided by thread stacks and `ThreadLocal` (e.g., `SecurityContextHolder`). Spring never derives child container trees per request; it uses CGLIB dynamic proxies backed by `ThreadLocal`.
-- **The TypeScript Cargo Cult**: Lacking thread stacks, frameworks like NestJS and InferDI emulated request scopes by derive-allocating hierarchical container trees in memory on every request. This causes massive GC pauses, 70% throughput drops, and introduces the fatal **Captive Dependency** trap (a singleton permanently holding request instances).
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `modulesPath` | `string` | `"src/modules"` | Module scan directory relative to project root. Accepts an exact static path (`"src/modules"`) or a trailing single-level brace whitelist (`"src/modules/{core,admin}"`). Wildcards (`*`, `?`, `[]`) and mid-path or nested braces are rejected. |
+| `typeFileOutput` | `string` | `"types"` | Output directory (relative to project root) for `ignore.modular.d.ts`. Appends `ignore.*` to root `.gitignore` automatically when `.gitignore` is present. |
 
-### 8.3 Path-IoC's Minimalist Solution: Universal Request Isolation + `memoizeModule`
-- **1% Stateful Resources vs. 99% Stateless Logic**: In a 200-module system, only 3-5 resources (DB connection pool, Redis, MQ) need process-level persistence. 99% of business modules are pure, stateless domain logic.
-- **Default Per-Request Isolation (21.2 µs)**: Path-IoC compiles the graph once at boot and instantiates a pristine `ModularContainer` per request in just 21.2 microseconds. Multi-tenant cross-talk is eliminated by default, and Captive Dependencies are rendered mathematically impossible.
-- **Closure Memoization Primitive**: The 1% heavy connection pools are wrapped explicitly with `memoizeModule(async () => ...)`.
-- **Result**: Zero `@Scope()` annotations, zero parent-child containers, zero captive dependency traps, and zero cognitive overhead.
+---
 
+## Virtual Module (`virtual:modular-container`)
+
+Typed via `@path-ioc/unplugin/virtual` (referenced automatically at the top of generated `ignore.modular.d.ts`):
+
+```ts
+declare module "virtual:modular-container" {
+  export const modules: Array<{
+    key: string;
+    module: {
+      main: (
+        modularContainer: Record<string, unknown> & { $logs?: string[] },
+        moduleDeclarationNames: string[],
+      ) => unknown | Promise<unknown>;
+      dependencies?: string[] | ((moduleDeclarationNames: string[]) => string[]);
+      order?: number;
+      skip?: boolean;
+    };
+  }>;
+
+  export function createModularContainer(
+    modularContainer?: ModularContainer,
+  ): Promise<ModularContainer>;
+}
+```
+
+### Bundler Implementation Notes
+
+- **Vite / Rolldown / Rollup / esbuild**: Served in-memory via `\0virtual:modular-container` backed by `import.meta.glob(..., { eager: true })` with zero temporary JS files on disk.
+- **Webpack / Rspack**: Emits a `require.context` bridge at `node_modules/.virtual-modular-container.js` and aliases `virtual:modular-container` via `NormalModuleReplacementPlugin`.
+
+## Generated Global Interfaces
+
+`<typeFileOutput>/ignore.modular.d.ts` merges two interfaces into `declare global`:
+
+- **`ModuleMap`**: Maps every `fullName` and every unambiguous `shortName` to `typeof import("<relativeModuleDir>/index")`.
+- **`ModularContainer`**: Maps the same keys to `Awaited<ReturnType<typeof import("<relativeModuleDir>/index")["main"]>>`.
+
+---
+<!-- Source: /api/pack -->
+
+# `@path-ioc/pack`
+
+`@path-ioc/pack` is a Vite plugin suite that compiles and packages a module directory (or brace-sliced subset) into a standalone `.tgz` npm package.
+
+## Exports
+
+```ts
+import {
+  modularPackPlugin,
+  extractBaseDir,
+  type PackPluginOptions,
+  type ModularPackPlugin,
+  type ModularPackPluginItem,
+} from "@path-ioc/pack";
+```
+
+---
+
+## `modularPackPlugin(options?)`
+
+Returns an array of Vite plugins (the entry/packaging plugin plus preconfigured `vite-plugin-dts` plugins).
+
+```ts
+function modularPackPlugin(options?: PackPluginOptions): ModularPackPlugin;
+```
+
+### Options (`PackPluginOptions`)
+
+```ts
+interface PackPluginOptions {
+  modulesPath?: string;
+  entryFile?: string;
+  outDir?: string;
+  sharedMappings?: string[];
+  sharedContainerMappings?: string[];
+  tsconfigPath?: string;
+}
+```
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `modulesPath` | `string` | `"src/modules"` | Module scan path. Like `@path-ioc/unplugin`, accepts only an exact static path or a trailing single-level brace group (`"src/modules/{common,auth}"`). |
+| `entryFile` | `string` | `".modular-plugin-entry.ts"` | Temporary aggregator entry file written to project root during the build and removed on completion (recommended in `.gitignore`). |
+| `outDir` | `string` | `"dist-plugin"` | Output directory for the bundled library and `npm pack` tarball (`emptyOutDir: true` is applied). |
+| `tsconfigPath` | `string` | Auto-detected | `tsconfig` file used for `.d.ts` generation. Falls back to `tsconfig.app.json` then `tsconfig.json` in `process.cwd()`. |
+| `sharedMappings` | `string[]` | `[]` | Optional mutable array populated with generated `ModuleMap` property lines. |
+| `sharedContainerMappings` | `string[]` | `[]` | Optional mutable array populated with generated `ModularContainer` property lines. |
+
+---
+
+## Build Pipeline Behavior
+
+When `vite build` runs with `modularPackPlugin`:
+
+1. **Library mode configuration**: Sets `build.lib` to `{ entry: entryFilePath, formats: ["es"], fileName: () => "index.js" }` and externalizes all `dependencies` and `peerDependencies` from `package.json` (excluding `?worker` imports).
+2. **Type declaration bundling (`index.d.ts`)**: Runs `vite-plugin-dts` across included modules and appends `declare global { interface ModuleMap { ... } interface ModularContainer { ... } }` plus `/// <reference types="@path-ioc/unplugin/virtual" />` to `${outDir}/index.d.ts`.
+3. **Optional JS obfuscation**: Unless `process.env.MODULAR_OBFUSCATE === "false"`, runs `javascript-obfuscator` on non-worker JS files in `${outDir}` while preserving `process.env.NODE_ENV` and `import.meta.env.MODE`. Set `MODULAR_OBFUSCATE=false` for readable output.
+4. **Delivery `package.json` & `.tgz`**: Emits `${outDir}/package.json` with `main: "./index.js"`, `types: "./index.d.ts"`, and merged `peerDependencies`, executes `npm pack` in `${outDir}`, and deletes the temporary `entryFile`.
+
+---
+
+## `extractBaseDir(pattern)`
+
+Extracts the static base directory prefix from a `modulesPath` pattern:
+
+```ts
+extractBaseDir("src/modules/{common,component}"); // "src/modules"
+extractBaseDir("src/modules/"); // "src/modules"
+```
+
+---
+<!-- Source: /api/container -->
+
+# `@path-ioc/container` (Experimental)
+
+> [!NOTE]
+> `@path-ioc/container` is an experimental package exploring `Proxy`-based on-demand subgraph slicing (`demand`) and synchronous direct evaluation (`turbo`). For production applications, use `@path-ioc/core` and `@path-ioc/unplugin`.
+
+## Exports
+
+```ts
+import { createContainer, type CreateContainerOptions } from "@path-ioc/container";
+```
+
+---
+
+## `createContainer(graph, options)`
+
+Synchronously returns a container handle backed by a `CompiledModuleGraph` produced by `@path-ioc/core`'s `compileModuleGraph`.
+
+```ts
+interface CreateContainerOptions {
+  strategy: "eager" | "demand";
+  mode: "async" | "turbo";
+}
+
+function createContainer(
+  graph: CompiledModuleGraph,
+  options: CreateContainerOptions,
+): Record<string, unknown>;
+```
+
+## Execution Matrix
+
+`strategy` controls when modules initialize (all upfront vs. forward subgraph on first property read), while `mode` selects the execution model (`Promise`-aware vs. synchronous `Proxy` pass-through):
+
+| `strategy` | `mode` | Property Read Semantics | Behavior & Constraints |
+| :--- | :--- | :--- | :--- |
+| `"eager"` | `"async"` | Reads return resolved values after awaiting non-enumerable `container.$ready: Promise<void>` | Starts `instantiateModuleContainer` immediately across the full graph on creation; await `container.$ready` before reading services. |
+| `"demand"` | `"async"` | First read of an uninitialized key returns `Promise<Value>`; subsequent reads return `Value` | Extracts and initializes only the forward dependency subgraph for the requested key. **Concurrency constraint**: Guards against overlapping subgraph initializations—`await container.a` must complete before reading uninitialized `container.b`, or a concurrency error is thrown. |
+| `"eager"` | `"turbo"` | Pure synchronous value reads | Evaluates the entire sorted graph synchronously on creation. **No async modules**: Any `main` returning a `Promise` throws `[Turbo Mode] Async module '...' is not supported in turbo mode.`. Because `main` receives a `Proxy`, synchronous modules omitting `dependencies` still resolve on-the-fly upon property access. |
+| `"demand"` | `"turbo"` | Pure synchronous value reads (zero `Promise` overhead) | Zero work on creation; accessing `container.foo` extracts and evaluates its forward dependency subgraph synchronously in place. Rejects async `main` factories. |
+
+## Examples
+
+```ts
+import { compileModuleGraph } from "@path-ioc/core";
+import { createContainer } from "@path-ioc/container";
+
+const graph = compileModuleGraph([
+  { key: "/infra/math", module: { main: () => ({ double: (n: number) => n * 2 }) } },
+  {
+    key: "/app/calc",
+    module: {
+      dependencies: ["math"],
+      main: (c) => ({ run: (n: number) => (c.math as { double(x: number): number }).double(n) }),
+    },
+  },
+]);
+
+// Synchronous on-demand subgraph container
+const turboDemand = createContainer(graph, {
+  strategy: "demand",
+  mode: "turbo",
+});
+
+// Reading calc initializes only /infra/math -> /app/calc synchronously
+const calc = turboDemand.calc as { run(n: number): number };
+console.log(calc.run(21)); // 42
+```
+
+```ts
+// Eager async warmup container
+const asyncEager = createContainer(graph, {
+  strategy: "eager",
+  mode: "async",
+}) as Record<string, unknown> & { $ready: Promise<void> };
+
+await asyncEager.$ready;
+```
+
+---
+<!-- Source: /reference/performance -->
+
+# Performance
+
+Path-IoC runtime work divides into **one-time static graph compilation (`compileModuleGraph`)** on process startup and **topological container instantiation (`instantiateModuleContainer`)** per container.
+
+On a 50-node synchronous DAG, `compileModuleGraph` averages **`24.2 µs`** and `instantiateModuleContainer` averages **`7.6 µs`**.
+
+## Benchmark Setup & Methodology
+
+The benchmark suite lives in `packages/benchmarks/src/index.ts` and runs via `pnpm --filter @path-ioc/benchmarks bench`:
+
+- **Hardware & OS**: Apple M5 (`arm64-darwin`)
+- **Runtime**: Node.js `v24.3.0` (`--experimental-strip-types`)
+- **Harness**: `mitata` `^0.1.11`
+- **Workload**: Randomly wired forward-dependency DAGs of `50`, `500`, and `2,000` nodes (each node `i > 0` depends on a random upstream node `/module<0..i-1>`). Cold compilation (`compileModuleGraph(modules)`) and fresh container instantiation (`await instantiateModuleContainer(compiled, {})`) are measured independently.
+
+## Recorded Results
+
+| Operation | Graph Size | Average | p75 | p99 | Single-Core Throughput |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `instantiateModuleContainer` | 50 | **7.6 µs** | 7.6 µs | 9.5 µs | ~131,000 ops/s |
+| `instantiateModuleContainer` | 500 | **87.1 µs** | 86.8 µs | 111 µs | ~11,500 ops/s |
+| `instantiateModuleContainer` | 2,000 | **428 µs** | 425 µs | 822 µs | ~2,330 ops/s |
+| `compileModuleGraph` | 50 | **24.2 µs** | 24.0 µs | 33.6 µs | ~41,000 ops/s |
+| `compileModuleGraph` | 500 | **496 µs** | 503 µs | 591 µs | Once per cold start |
+| `compileModuleGraph` | 2,000 | **4.76 ms** | 4.71 ms | 9.00 ms | Once per cold start |
+
+## Architectural Reasons for Speed
+
+1. **Two-stage separation**: Path splitting, camelCase normalization, short-name ambiguity detection, and DFS cycle/topological sorting happen exclusively inside `compileModuleGraph`. `createModularContainer` caches that compiled graph once per process.
+2. **Zero `Promise` allocation on synchronous paths**: `instantiateModuleContainer` checks whether a module's upstream dependencies are already in the synchronous `instantiated` set and whether `main` returned a Thenable. Synchronous factories commit directly on the call stack without allocating `Promise` objects or queuing microtasks, and fully synchronous graphs skip `Promise.all` at the top level.
+3. **Plain object property reads**: Containers are ordinary JavaScript objects (`Record<string, unknown>`). Reading a dependency is a direct property access with no `Reflect.getMetadata` lookups or scope-chain traversal.
+
+---
+<!-- Source: /reference/errors -->
+
+# Errors
+
+Path-IoC fails fast: invalid path patterns, malformed module exports, missing keys, ambiguous short names, and circular dependencies throw immediately during bundler startup or `compileModuleGraph` rather than degrading silently to `undefined`.
+
+## `@path-ioc/core` Graph Compilation Errors
+
+| Trigger | Error Message Shape | Resolution |
+| :--- | :--- | :--- |
+| Module `key` is empty or contains only `/` segments | `Could not parse module name from key: <key>` | Ensure every `modules` entry has a non-empty path segment (e.g. `"/infra/db"`). |
+| Module omits `main` or exports a non-function `main` (including `skip: true` modules) | `[<fullName>] 'main' is not a function.` | Export `export const main = () => ...` from the module's `index.ts(x)`. |
+| `dependencies` is neither an array nor a function returning an array | `[<fullName>] 'dependencies' must be an array or a function returning an array.` | Export `string[]` or `(names: string[]) => string[]`. |
+| Two module entries resolve to the same `fullName` | `[Configuration Error] Duplicate module fullName detected: '<fullName>'.` | Deduplicate overlapping module keys when merging local modules with external `@path-ioc/pack` bundles. |
+| `dependencies` references a `shortName` shared by two or more modules | `[Dependency Error] Module '<fullName>' has an ambiguous dependency on '<depName>'. This short name is used by '<pathA>' and '<pathB>'...` | Rename conflicting directories so each has an unambiguous domain short name (e.g. `userAuth` vs. `adminAuth`). |
+| `dependencies` references a key that does not exist in the graph | `[Dependency Error] Module '<fullName>' depends on '<depName>', which was not found.` | Check spelling, verify the module is included in the active `modulesPath` slice, or add a `skip: true` contract module for external seed inputs. |
+| `dependencies` edges form a directed cycle | `[Circular Dependency] A cycle was detected: /a -> /b -> /a` | Extract shared state into an upstream module, or move call-time interactions inside returned methods and drop the initialization-time `dependencies` edge. |
+
+## `@path-ioc/unplugin` & `@path-ioc/pack` Build Errors
+
+| Trigger | Error Message Shape | Resolution |
+| :--- | :--- | :--- |
+| `modulesPath` contains `*`, `?`, `[]`, or mid-path/nested `{}` | `[@path-ioc/unplugin] 'modulesPath' syntax is strictly constrained...` (or `[ModularPack] ...`) | Use an exact static path (`"src/modules"`) or a single trailing brace group (`"src/modules/{core,admin}"`). |
+
+## `@path-ioc/container` (Experimental) Errors
+
+| Trigger | Error Message Shape | Resolution |
+| :--- | :--- | :--- |
+| A `main` factory returns a `Promise` when `mode` is `"turbo"` | `[Turbo Mode] Async module '<fullName>' is not supported in turbo mode. Use async mode instead.` | Make initialization synchronous or switch to `@path-ioc/core`'s standard async engine. |
+| Overlapping uninitialized property reads in `strategy: "demand", mode: "async"` | `[Path-IoC Error] Concurrent subgraph initialization detected! Cannot access '<propB>' while '<propA>' is still initializing...` | Await `container.propA` sequentially before reading `container.propB`, or use `createModularContainer`. |
+| Unsupported `strategy` or `mode` value | `[Path-IoC Container Error] Invalid container options: strategy='...', mode='...'.` | Pass `strategy: "eager" \| "demand"` and `mode: "async" \| "turbo"`. |
+
+---
+<!-- Source: /reference/migration -->
+
+# Migration
+
+This guide covers upgrading from the legacy monolithic `lianhanlin-modular` package to `@path-ioc/*`. Module files (`main`, `dependencies`, `order`, `skip`) remain compatible without changing directory layouts.
+
+## 1. Package Split Mapping
+
+| Legacy Capability | `@path-ioc/*` Package | Install Scope |
+| :--- | :--- | :--- |
+| Graph compiler & container runtime | `@path-ioc/core` | `dependencies` |
+| Vite / Webpack / Rollup build & type plugin | `@path-ioc/unplugin` | `devDependencies` |
+| Standalone npm library bundler | `@path-ioc/pack` | `devDependencies` (optional) |
+| Experimental `Proxy` subgraph container | `@path-ioc/container` | Optional / experimental |
+
+```bash
+pnpm remove lianhanlin-modular
+pnpm add @path-ioc/core
+pnpm add -D @path-ioc/unplugin
+```
+
+## 2. Update Bundler Configuration
+
+::: code-group
+
+```diff [vite.config.ts]
+  import { defineConfig } from "vite";
+- import modularType from "lianhanlin-modular/plugin-vite";
++ import pathIoc from "@path-ioc/unplugin";
+
+  export default defineConfig({
+    plugins: [
+-     modularType({ typeFileOutput: "types" }),
++     pathIoc.vite(),
+    ],
+  });
+```
+
+```diff [webpack.config.js]
+- const { ModularWebpackPlugin } = require("lianhanlin-modular/webpack");
++ const { webpackPlugin: pathIoc } = require("@path-ioc/unplugin");
+
+  module.exports = {
+    plugins: [
+-     new ModularWebpackPlugin(),
++     pathIoc(),
+    ],
+  };
+```
+
+:::
+
+## 3. Update Container Bootstrap
+
+```diff
+  import { container } from "./container";
+  import { modules } from "virtual:modular-container";
+- import { initialize } from "lianhanlin-modular";
++ import { initialize } from "@path-ioc/core";
+
+  await initialize(modules, container);
+```
+
+For multi-request servers, switch to `createModularContainer` exported by `virtual:modular-container` so the compiled graph is cached across requests:
+
+```ts
+import { createModularContainer } from "virtual:modular-container";
+
+app.all("/api/*", async (c) => {
+  const container = await createModularContainer({ requestContext: c });
+  return container.apiDispatcher(); // Single gateway bridge; zero business calls in host layer
+});
+```
+
+## 4. Replace Prefix Helper Functions with Array Methods
+
+Legacy helpers such as `getModuleNameByPrefix` have been removed. `dependencies` predicates receive `string[]` directly—use standard `Array.prototype.filter`:
+
+```diff
+- import { getModuleNameByPrefix } from "lianhanlin-modular";
+
+  export const dependencies = (moduleNames: string[]) => [
+-   ...getModuleNameByPrefix(moduleNames, "/plugins/"),
++   ...moduleNames.filter((name) => name.startsWith("/plugins/")),
+    "configService",
+  ];
+```
+
+## 5. Migrate Standalone Library Packaging (`@path-ioc/pack`)
+
+If you previously packaged module registries for external distribution, install `pnpm add -D @path-ioc/pack` and configure `modularPackPlugin` in a **dedicated Vite config** such as `vite.config.pack.ts` (see [`@path-ioc/pack` API Reference](/api/pack)).
+
+---
+<!-- Source: /reference/manifesto -->
+
+# Path-IoC Manifesto
+
+**What TypeScript needed from Spring was never Java's annotation syntax—it was the self-organizing order that keeps large systems out of the mud.**
+
+For engineers coming from Spring to TypeScript, the initial shock is rarely the language itself—it is the sudden loss of architectural gravity. Relative `import` paths tangle directories together, centralized wiring files drown in manual boilerplate, async initialization order relies on fragile hand-sequenced startup scripts, hot-swapping a module edits dozens of files, and cross-cutting concerns leak straight into domain code.
+
+For years, TypeScript lacked an application-level IoC module system native to its runtime and toolchain. Existing attempts split into two unsatisfactory extremes:
+
+- **Imitating Java's surface syntax**: Grafting experimental class decorators and `reflect-metadata` onto JavaScript. Class constructors cannot `await` async I/O on a single-threaded event loop, and runtime reflection clashes constantly with modern type-stripping bundlers like Vite, Rolldown, and esbuild.
+- **Retreating to manual wiring boards**: Dropping module discovery altogether and forcing developers to import every file into a central composition root, register dependencies in manual topological order, and pull services out from the host layer. A passive factory map does not solve application self-organization.
+
+Path-IoC starts from a different premise: **TypeScript does not need simulated bytecode reflection when it already has a filesystem, fast build-time AST pipelines, and first-class function closures.**
+
+Five principles define Path-IoC's contract.
+
+## 1. Directories as Contracts—Zero Import Coupling, Zero Wiring Boilerplate
+
+No `@Injectable()` decorators and no centralized `container.register(...)` files. Place a module under `src/modules/` and export a `main` factory: its folder path maps automatically to a globally unique `fullName` and a location-transparent `shortName`. Business modules never `import` each other via relative paths, so reorganizing folders breaks zero consumers.
+
+## 2. Deterministic DAG Ignition on a Single-Threaded Event Loop
+
+Where JVM frameworks block threads during startup, JavaScript's event loop demands native DAG scheduling. `compileModuleGraph` runs DFS cycle detection, short-name disambiguation, and topological sorting synchronously once on cold start. `instantiateModuleContainer` executes synchronous factories directly on the call stack with zero `Promise` allocation, while resolving independent async branches concurrently via `Promise.all` and unwrapping them before downstream modules run.
+
+## 3. Self-Contained Mesh, One-Line Host Ignition
+
+True Inversion of Control never treats the container as an external Service Locator vending machine (`container.get('service')`). Like `SpringApplication.run`, a Path-IoC host entrypoint acts strictly as an **ignition boundary**—calling `await createModularContainer()` and stepping aside while Starter and Aggregator modules orchestrate routes, UI roots, and workers entirely inside the mesh.
+
+## 4. Hot-Swappable Boundaries & Deterministic Slicing
+
+Because modules depend only on contract names on `ModularContainer`, swapping implementations, injecting test doubles, slicing multi-tenant builds via `src/modules/{core,billing}`, or distributing standalone `.tgz` module bundles with `@path-ioc/pack` requires zero edits to collaborating modules.
+
+## 5. True AOP and Aggregation via First-Class Language Primitives
+
+In a language with lexical closures and native `Proxy` objects, aspect-oriented programming needs no framework-specific interceptor decorators. A predicate `dependencies: (names) => names.filter(...)` captures any path prefix—routes, ORM schemas, or domain services—letting plain higher-order functions and `Proxy` wrappers weave cross-cutting behavior non-invasively across every layer.

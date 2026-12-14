@@ -1,49 +1,74 @@
-# @path-ioc/pack API 规范
+---
+title: "@path-ioc/pack"
+description: "@path-ioc/pack Vite 模块库打包分发插件 API 参考。"
+---
 
-`@path-ioc/pack` 是专用于将模块目录打包为**独立发布的 npm 插件包/组件库**的专用 Vite 构建插件。
+# `@path-ioc/pack`
 
-> 💡 **架构定位与使用建议**：`@path-ioc/pack` 会在构建期自动接管改写 Vite 的 `build.lib` 配置，并在打包结束时自动生成 `package.json`、`index.d.ts` 与 npm tarball 交付物。**推荐通过独立的打包配置（例如 `vite.config.pack.ts`）或由项目自定义环境变量/构建脚本按需触发，避免无条件直接写入通用 Web 前端应用的主构建配置**。
+`@path-ioc/pack` 是专用于将模块目录（或大括号切片子集）编译并打包为独立 `.tgz` npm 软件包的 Vite 插件集。
+
+## 导出概览
+
+```ts
+import {
+  modularPackPlugin,
+  extractBaseDir,
+  type PackPluginOptions,
+  type ModularPackPlugin,
+  type ModularPackPluginItem,
+} from "@path-ioc/pack";
+```
 
 ---
 
-## 核心特性
+## `modularPackPlugin(options?)`
 
-- **物理入口自动生成**：自动扫描 `src/modules` 下所有 Mesh 模块并生成标准的物理聚合入口文件（默认 `.modular-plugin-entry.ts`，构建完成后自动清理）；
-- **全量 TypeScript 类型导出 (`dts`)**：内置集成 TypeScript 声明文件编译器，自动在 `${outDir}/src` 下输出所有模块的真实 `.d.ts` 声明文件，并与 `${outDir}/index.d.ts` 关联，确保下游安装包具备完整无损的类型推导；
-- **模块注册表导出**：导出标准运行期注册表数组 `modules` 与类型映射，供宿主应用或微前端运行时直接装载；
-- **内置源码混淆保护**：构建结束时（`closeBundle` 生命周期）默认集成 `javascript-obfuscator` 对产物代码进行混淆保护（可通过环境变量 `MODULAR_OBFUSCATE=false` 关闭）；
-- **交付包自动打包**：自动生成交付标准的 `package.json`（自动包含 JS、类型与资源清单）并在输出目录调用 `npm pack` 产出可直接发布的 `.tgz` 压缩包。
+返回一个 Vite 插件数组（包含物理入口与打包接管主插件，以及内置配置的 `vite-plugin-dts` 实例）。
+
+```ts
+function modularPackPlugin(options?: PackPluginOptions): ModularPackPlugin;
+```
+
+### 配置项 (`PackPluginOptions`)
+
+```ts
+interface PackPluginOptions {
+  modulesPath?: string;
+  entryFile?: string;
+  outDir?: string;
+  sharedMappings?: string[];
+  sharedContainerMappings?: string[];
+  tsconfigPath?: string;
+}
+```
+
+| 选项 | 类型 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `modulesPath` | `string` | `"src/modules"` | 模块扫描路径。同 `@path-ioc/unplugin`，仅允许纯静态路径或末尾单层大括号列表（如 `"src/modules/{common,auth}"`）。 |
+| `entryFile` | `string` | `".modular-plugin-entry.ts"` | 构建期间在项目根目录临时生成的聚合入口文件路径，打包结束后自动删除（建议加入 `.gitignore`）。 |
+| `outDir` | `string` | `"dist-plugin"` | 库构建产物与 `npm pack` 输出目录。构建时默认启用 `emptyOutDir: true`。 |
+| `tsconfigPath` | `string` | 自动探测 | 生成 `.d.ts` 所用的 `tsconfig` 文件路径。未指定时依次查找当前工作目录下的 `tsconfig.app.json` 与 `tsconfig.json`。 |
+| `sharedMappings` | `string[]` | `[]` | 可选外部数组引用，构建过程中会填入生成的 `ModuleMap` 属性声明行。 |
+| `sharedContainerMappings` | `string[]` | `[]` | 可选外部数组引用，构建过程中会填入生成的 `ModularContainer` 属性声明行。 |
 
 ---
 
-## 配置选项 (`PackPluginOptions`)
+## 构建流水线行为
 
-| 配置项                        | 类型       | 默认值                       | 描述                                                                                        |
-| :---------------------------- | :--------- | :--------------------------- | :------------------------------------------------------------------------------------------ |
-| **`modulesPath`**             | `string`   | `'src/modules'`              | 模块扫描的物理根目录路径。**v0.1.7+**：支持使用大括号语法进行按需多模块编译（例如 `src/modules/{core,admin}`）。为保证路径的确定性，不支持通配符（`*`, `?`）与嵌套括号。 |
-| **`entryFile`**               | `string`   | `'.modular-plugin-entry.ts'` | 临时物理入口文件路径（构建后自动清理，建议加入 `.gitignore`）。                             |
-| **`outDir`**                  | `string`   | `'dist-plugin'`              | 构建产物输出与 npm 打包目录。                                                               |
-| **`dts`**                     | `boolean`  | `true`                       | 是否为所有导出模块编译生成 `.d.ts` 类型声明文件。                                           |
-| **`tsconfigPath`**            | `string`   | `undefined` _(可选)_         | 生成类型声明所使用的 `tsconfig` 路径。默认自动查找 `tsconfig.app.json` 或 `tsconfig.json`。 |
-| **`sharedMappings`**          | `string[]` | `[]` _(可选)_                | 接收生成的类型映射字符串数组引用。                                                          |
-| **`sharedContainerMappings`** | `string[]` | `[]` _(可选)_                | 接收生成的容器类型映射字符串数组引用。                                                      |
+挂载 `modularPackPlugin` 并执行 `vite build` 时，插件按顺序完成以下操作：
+
+1. **改写库模式构建配置**：将 `build.lib` 设为 `{ entry: entryFilePath, formats: ["es"], fileName: () => "index.js" }`，并将项目 `package.json` 中的 `dependencies` 与 `peerDependencies`（`?worker` 导入除外）标记为 Rollup `external`。
+2. **生成类型声明（`index.d.ts`）**：通过 `vite-plugin-dts` 输出所有模块的类型文件，并在 `${outDir}/index.d.ts` 末尾追加 `declare global { interface ModuleMap { ... } interface ModularContainer { ... } }` 与 `/// <reference types="@path-ioc/unplugin/virtual" />`。
+3. **可选 JS 源码混淆**：当环境变量 `MODULAR_OBFUSCATE !== "false"` 时，使用 `javascript-obfuscator` 混淆 `${outDir}` 下的非 worker JS 产物（保留 `process.env.NODE_ENV` 与 `import.meta.env.MODE` 表达式不被破坏）。若无需混淆，运行构建时设置 `MODULAR_OBFUSCATE=false`。
+4. **生成交付 `package.json` 与 `.tgz`**：在 `${outDir}` 生成含 `main: "./index.js"`、`types: "./index.d.ts"` 及合并后 `peerDependencies` 的 `package.json`，并调用 `npm pack` 产出压缩包，最后清理临时 `entryFile`。
 
 ---
 
-## 插件导出与使用示例
+## `extractBaseDir(pattern)`
 
-```typescript
-import { defineConfig } from "vite";
-import { modularPackPlugin, type PackPluginOptions } from "@path-ioc/pack";
+辅助函数，从可能带有末尾大括号切片的 `modulesPath` 中提取静态物理基准目录：
 
-// 推荐在专属的打包配置 (如 vite.config.pack.ts) 中引入：
-export default defineConfig({
-  plugins: [
-    modularPackPlugin({
-      modulesPath: "src/modules",
-      outDir: "dist-plugin",
-      // dts: true, // 默认开启完整类型编译
-    }),
-  ],
-});
+```ts
+extractBaseDir("src/modules/{common,component}"); // "src/modules"
+extractBaseDir("src/modules/"); // "src/modules"
 ```

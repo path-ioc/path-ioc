@@ -1,71 +1,115 @@
-# @path-ioc/core API 规范
+---
+title: "@path-ioc/core"
+description: "@path-ioc/core 核心拓扑图编译与容器实例化 API 参考。"
+---
 
-`@path-ioc/core` 是框架的核心算法调度运行时，体积仅 8.8KB，零外部多余依赖，原生支持浏览器、Node.js 与 Cloudflare Workers 边缘计算环境。
+# `@path-ioc/core`
+
+`@path-ioc/core` 提供静态模块依赖图编译与按拓扑顺序实例化容器的运行时函数。兼容浏览器、Node.js、Bun、Deno 与 Cloudflare Workers。
+
+## 导出概览
+
+```ts
+import {
+  compileModuleGraph,
+  instantiateModuleContainer,
+  initialize,
+  type IOCModule,
+  type ModuleDeclaration,
+  type CompiledModuleGraph,
+} from "@path-ioc/core";
+```
 
 ---
 
-## 核心方法
+## 函数
 
 ### `compileModuleGraph(modules)`
 
-将收集到的模块声明列表编译为不可变的静态 DAG 依赖拓扑图。
+同步解析模块路径键与短名称，执行依赖存在性检查、短名称歧义校验、DFS 循环依赖检测，并输出按拓扑顺序排列的静态图结构。
 
-- **类型签名**：
-  ```typescript
-  function compileModuleGraph(modules: { key: string; module: IOCModule }[]): CompiledModuleGraph;
-  ```
-- **参数说明**：
-  - `modules`: 模块描述数组。通常由 `virtual:modular-container` 自动注入，也可在纯 Node.js 或单元测试中手动构造。
-- **返回值**：
-  - `CompiledModuleGraph`: 包含 DFS 拓扑排序列表、环形依赖深搜校验与短名称索引表的静态依赖图结构体。
-- **异常规范**：
-  - 若检测到循环依赖（Cycle），抛出带完整调用环路径的异常；
-  - 若检测到重复声明或短名称冲突，抛出详细诊断提示。
+```ts
+function compileModuleGraph(
+  modules: { key: string; module: IOCModule }[],
+): CompiledModuleGraph;
+```
 
----
+- **`modules`**：模块条目数组。`key` 为逻辑路径（如 `"/infra/db-pool"` 或 `"dbPool"`），`module` 为符合 `IOCModule` 协议的模块导出对象。
+- **返回值**：`CompiledModuleGraph`，可在进程生命周期内安全缓存并跨多次容器实例化复用。
+- **抛出异常**：键名无法解析、`main` 非函数、`dependencies` 类型非法、重复 `fullName`、引用的依赖不存在、引用的短名称存在多模块冲突、或存在循环依赖（详见 [错误与诊断](/zh/reference/errors)）。
 
-### `instantiateModuleContainer(compiledGraph, container)`
+### `instantiateModuleContainer(compiledGraph, modularContainer)`
 
-基于已编译的依赖图，按拓扑顺序唤醒各个模块的 `main` 函数并装配到目标容器中。
+基于已编译的 `CompiledModuleGraph`，按拓扑顺序执行各非 `skip` 模块的 `main` 函数，并将返回值挂载到 `modularContainer` 的 `fullName` 及无歧义的 `shortName` 属性上。
 
-- **类型签名**：
-  ```typescript
-  function instantiateModuleContainer(
-    compiledGraph: CompiledModuleGraph,
-    container: Record<string, unknown>,
-  ): Promise<void>;
-  ```
-- **参数说明**：
-  - `compiledGraph`: 由 `compileModuleGraph` 生成的编译图。
-  - `container`: 需要注入实例的目标对象（例如 `{ requestContext: c }`）。
-- **性能指标**：
-  - 若全模块为同步装配，直通耗时仅 **21.2 µs**。
+```ts
+function instantiateModuleContainer(
+  compiledGraph: CompiledModuleGraph,
+  modularContainer: Record<string, unknown> & { $logs?: string[] },
+): Promise<void>;
+```
 
----
+- **`compiledGraph`**：`compileModuleGraph` 返回的编译图。
+- **`modularContainer`**：待填充的目标容器对象（可预先携带种子属性，如 `{ requestContext: c }`）。若对象上未定义 `$logs`，会自动初始化 `$logs: string[]` 记录各模块耗时。
+- **执行特征**：前置依赖均已同步就绪且 `main` 返回非 Thenable 值时，原地同步写入，零 `Promise` 包装开销；存在异步 `main` 时自动对同层依赖执行 `Promise.all` 并发等待。
 
-### `initialize(modules, container)`
+### `initialize(modules, modularContainer)`
 
-便捷快捷方法，内部依次调用 `compileModuleGraph` 与 `instantiateModuleContainer`。
+便捷组合函数，内部依次调用 `compileModuleGraph(modules)` 与 `await instantiateModuleContainer(compiledGraph, modularContainer)`。适合单次初始化的客户端应用；需要高频按请求创建容器的服务端应改用缓存编译图的 `createModularContainer` 或手动拆分两步调用。
 
-- **类型签名**：
-  ```typescript
-  function initialize(
-    modules: { key: string; module: IOCModule }[],
-    container: Record<string, unknown>,
-  ): Promise<void>;
-  ```
+```ts
+function initialize(
+  modules: { key: string; module: IOCModule }[],
+  modularContainer: Record<string, unknown> & { $logs?: string[] },
+): Promise<void>;
+```
 
 ---
 
-## Mesh 模块导出规范 (Mesh Export Protocol)
+## 类型定义
 
-> 💡 **Mesh 概念**：在 Path-IoC 中，每个业务模块被称为一个 **Mesh**（对标 Spring 中的 **Bean**）。正如 Spring 之于 Java、Bean 区别于 Class 一样，Path-IoC 作为应用级模块系统，Mesh 是对标 ES Module（ESM）的高阶控制反转单元。
+### `IOCModule`
 
-在 `src/modules/**/index.ts` 中，允许导出以下 4 个标准变量：
+每个业务模块 `index.ts(x)` 的导出结构：
 
-| 导出变量名                  | 类型                                                                          | 默认值  | 作用说明                                                                                                                                                                                                                                                                                      |
-| :-------------------------- | :---------------------------------------------------------------------------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`main`** _(必须)_         | `(container: ModularContainer, moduleNames: string[]) => any \| Promise<any>` | -       | 模块工厂函数。接收容器与全量模块 Key，支持 `async`。                                                                                                                                                                                                                                          |
-| **`dependencies`** _(可选)_ | `string[] \| ((moduleNames: string[]) => string[])`                           | `[]`    | 拓扑依赖声明。支持静态数组或动态函数过滤。                                                                                                                                                                                                                                                    |
-| **`order`** _(可选)_        | `number`                                                                      | `99999` | 执行时序权重。数值越小越先执行（数值升序排序，默认值 `99999`），在无拓扑依赖约束时生效。                                                                                                                                                                                                      |
-| **`skip`** _(可选)_         | `boolean`                                                                     | `false` | 跳过执行标记。用于外部预先注入的模块（如后端请求隔离时注入 `requestContext`），仅让 unplugin 生成类型提示而不执行 `main`。**注意**：即便标记了 `skip: true`，也必须导出一个 dummy `main` 函数（如 `export const main = (): MyType => ({} as any)`）以满足 core 运行时的合法性校验与类型生成。 |
+```ts
+interface IOCModule {
+  main: (
+    modularContainer: Record<string, unknown> & { $logs?: string[] },
+    moduleDeclarationNames: string[],
+  ) => Promise<unknown> | unknown;
+  dependencies?: string[] | ((moduleDeclarationNames: string[]) => string[]);
+  order?: number; // 默认 99999，数值越小在无依赖约束时越先调度
+  skip?: boolean; // 默认 false，为 true 时跳过执行 main
+}
+```
+
+### `ModuleDeclaration`
+
+编译后的单个模块元数据节点：
+
+```ts
+interface ModuleDeclaration {
+  name: string; // 转换后的短名称（保留首字符大小写 + camelCase）
+  fullName: string; // 转换后的唯一完整路径（如 "/domain/orderService"）
+  main: IOCModule["main"];
+  dependencies: string[]; // 展开后的原始依赖名称列表
+  order: number;
+  skip?: boolean;
+  rawModule: IOCModule;
+}
+```
+
+### `CompiledModuleGraph`
+
+`compileModuleGraph` 输出的静态图对象：
+
+```ts
+interface CompiledModuleGraph {
+  sortedDeclarations: ModuleDeclaration[]; // 按拓扑顺序排列的模块声明列表
+  resolvedDepsMap: Map<string, string[]>; // fullName -> 解析后的依赖 fullName 数组
+  fullNameToModuleMap: Map<string, ModuleDeclaration>;
+  moduleDeclarationNames: string[]; // 全量模块的 fullName 列表
+  shortNameToFullNameMap: Map<string, string | null>; // 唯一短名为对应 fullName，重名冲突时为 null
+}
+```

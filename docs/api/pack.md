@@ -1,49 +1,74 @@
-# @path-ioc/pack API Reference
+---
+title: "@path-ioc/pack"
+description: API reference for @path-ioc/pack Vite library bundler for standalone module distribution.
+---
 
-`@path-ioc/pack` is a dedicated Vite build plugin designed to bundle a module directory into a **distributable standalone npm package / component library**.
+# `@path-ioc/pack`
 
-> 💡 **Architectural Positioning & Usage Advice**: `@path-ioc/pack` automatically intercepts and configures Vite into Library Mode (`build.lib`), generating `package.json`, `index.d.ts`, and a distribution-ready npm tarball (`.tgz`) upon build completion. **It is recommended to invoke this in a dedicated packaging config (e.g., `vite.config.pack.ts`) or via custom environment variables/scripts, rather than unconditionally embedding it in a standard frontend application build.**
+`@path-ioc/pack` is a Vite plugin suite that compiles and packages a module directory (or brace-sliced subset) into a standalone `.tgz` npm package.
+
+## Exports
+
+```ts
+import {
+  modularPackPlugin,
+  extractBaseDir,
+  type PackPluginOptions,
+  type ModularPackPlugin,
+  type ModularPackPluginItem,
+} from "@path-ioc/pack";
+```
 
 ---
 
-## Core Capabilities
+## `modularPackPlugin(options?)`
 
-- **Physical Entrypoint Generation**: Scans `src/modules` and writes a clean physical aggregation entry file (default `.modular-plugin-entry.ts`, automatically cleaned up after build);
-- **Full TypeScript Declaration Bundling (`dts`)**: Integrated declaration compiler that emits real `.d.ts` files for all exported modules under `${outDir}/src` alongside `${outDir}/index.d.ts`, guaranteeing lossless type inference in downstream packages;
-- **Registry Export**: Exports standard `modules` registry arrays and TypeScript mappings for host applications to load or merge;
-- **Built-in Obfuscation Protection**: Integrates `javascript-obfuscator` during the `closeBundle` lifecycle by default (can be disabled via `MODULAR_OBFUSCATE=false`);
-- **Automated Packaging**: Generates package-ready metadata (`package.json`, complete file manifests) and executes `npm pack` in the output directory automatically.
+Returns an array of Vite plugins (the entry/packaging plugin plus preconfigured `vite-plugin-dts` plugins).
+
+```ts
+function modularPackPlugin(options?: PackPluginOptions): ModularPackPlugin;
+```
+
+### Options (`PackPluginOptions`)
+
+```ts
+interface PackPluginOptions {
+  modulesPath?: string;
+  entryFile?: string;
+  outDir?: string;
+  sharedMappings?: string[];
+  sharedContainerMappings?: string[];
+  tsconfigPath?: string;
+}
+```
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `modulesPath` | `string` | `"src/modules"` | Module scan path. Like `@path-ioc/unplugin`, accepts only an exact static path or a trailing single-level brace group (`"src/modules/{common,auth}"`). |
+| `entryFile` | `string` | `".modular-plugin-entry.ts"` | Temporary aggregator entry file written to project root during the build and removed on completion (recommended in `.gitignore`). |
+| `outDir` | `string` | `"dist-plugin"` | Output directory for the bundled library and `npm pack` tarball (`emptyOutDir: true` is applied). |
+| `tsconfigPath` | `string` | Auto-detected | `tsconfig` file used for `.d.ts` generation. Falls back to `tsconfig.app.json` then `tsconfig.json` in `process.cwd()`. |
+| `sharedMappings` | `string[]` | `[]` | Optional mutable array populated with generated `ModuleMap` property lines. |
+| `sharedContainerMappings` | `string[]` | `[]` | Optional mutable array populated with generated `ModularContainer` property lines. |
 
 ---
 
-## Configuration Options (`PackPluginOptions`)
+## Build Pipeline Behavior
 
-| Option                        | Type       | Default                      | Description                                                                                      |
-| :---------------------------- | :--------- | :--------------------------- | :----------------------------------------------------------------------------------------------- |
-| **`modulesPath`**             | `string`   | `'src/modules'`              | Root directory to scan for modules. **v0.1.7+**: Supports targeted multi-module compilation using brace syntax (e.g., `src/modules/{core,admin}`). To maintain path determinism, wildcards (`*`, `?`) and nested braces are not supported. |
-| **`entryFile`**               | `string`   | `'.modular-plugin-entry.ts'` | Destination for the temporary physical entrypoint (cleaned up after build; add to `.gitignore`). |
-| **`outDir`**                  | `string`   | `'dist-plugin'`              | Output directory for the packaged library bundle and npm tarball.                                |
-| **`dts`**                     | `boolean`  | `true`                       | Whether to compile `.d.ts` declaration files for all exported modules.                           |
-| **`tsconfigPath`**            | `string`   | `undefined` _(Optional)_     | Custom tsconfig path for declaration emit. Defaults to `tsconfig.app.json` or `tsconfig.json`.   |
-| **`sharedMappings`**          | `string[]` | `[]` _(Optional)_            | Array reference populated with generated type mappings.                                          |
-| **`sharedContainerMappings`** | `string[]` | `[]` _(Optional)_            | Array reference populated with container type mappings.                                          |
+When `vite build` runs with `modularPackPlugin`:
+
+1. **Library mode configuration**: Sets `build.lib` to `{ entry: entryFilePath, formats: ["es"], fileName: () => "index.js" }` and externalizes all `dependencies` and `peerDependencies` from `package.json` (excluding `?worker` imports).
+2. **Type declaration bundling (`index.d.ts`)**: Runs `vite-plugin-dts` across included modules and appends `declare global { interface ModuleMap { ... } interface ModularContainer { ... } }` plus `/// <reference types="@path-ioc/unplugin/virtual" />` to `${outDir}/index.d.ts`.
+3. **Optional JS obfuscation**: Unless `process.env.MODULAR_OBFUSCATE === "false"`, runs `javascript-obfuscator` on non-worker JS files in `${outDir}` while preserving `process.env.NODE_ENV` and `import.meta.env.MODE`. Set `MODULAR_OBFUSCATE=false` for readable output.
+4. **Delivery `package.json` & `.tgz`**: Emits `${outDir}/package.json` with `main: "./index.js"`, `types: "./index.d.ts"`, and merged `peerDependencies`, executes `npm pack` in `${outDir}`, and deletes the temporary `entryFile`.
 
 ---
 
-## Plugin Export & Usage Example
+## `extractBaseDir(pattern)`
 
-```typescript
-import { defineConfig } from "vite";
-import { modularPackPlugin, type PackPluginOptions } from "@path-ioc/pack";
+Extracts the static base directory prefix from a `modulesPath` pattern:
 
-// Recommended in a dedicated pack configuration (e.g. vite.config.pack.ts):
-export default defineConfig({
-  plugins: [
-    modularPackPlugin({
-      modulesPath: "src/modules",
-      outDir: "dist-plugin",
-      // dts: true, // Enabled by default for complete type emission
-    }),
-  ],
-});
+```ts
+extractBaseDir("src/modules/{common,component}"); // "src/modules"
+extractBaseDir("src/modules/"); // "src/modules"
 ```

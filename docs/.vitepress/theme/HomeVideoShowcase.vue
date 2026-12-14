@@ -31,8 +31,8 @@ const videoSrc = computed(() => {
             <span class="window-icon">⚡</span>
             <span>{{
               isZh
-                ? "path-ioc-demo · 实机编码与极速点火演示录屏"
-                : "path-ioc-demo · Live Architecture & Ignition Demo"
+                ? "path-ioc · 核心原理与工程实践演示"
+                : "path-ioc · Core Architecture & Best Practices"
             }}</span>
           </div>
 

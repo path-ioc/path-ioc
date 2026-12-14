@@ -1,58 +1,82 @@
-# @path-ioc/unplugin API Reference
-
-`@path-ioc/unplugin` is a universal build-time plugin. During build and Hot Module Replacement (HMR), it automatically scans module directories, generates `ignore.modular.d.ts` type declarations, and injects the global module registry via the virtual module `virtual:modular-container`.
-
+---
+title: "@path-ioc/unplugin"
+description: "API reference for @path-ioc/unplugin bundler plugins, options, and virtual:modular-container."
 ---
 
-## Installation
+# `@path-ioc/unplugin`
 
-```bash
-pnpm add -D @path-ioc/unplugin
-```
+`@path-ioc/unplugin` integrates with Vite, Rolldown, Webpack, Rspack, Rollup, and esbuild to scan module directories, emit `ignore.modular.d.ts`, and expose the `virtual:modular-container` module.
 
----
+## Exports
 
-## Bundler Adapters
-
-Import via universal default export or named bundler factory functions:
-
-```typescript
-// Universal entry
-import pathIoc from "@path-ioc/unplugin";
-
-// Or specific named bundler adapters
-import {
+```ts
+import pathIoc, {
+  PathIocPlugin,
   vitePlugin,
   rolldownPlugin,
   webpackPlugin,
   rspackPlugin,
   rollupPlugin,
   esbuildPlugin,
+  type PathIocPluginOptions,
+  type PathIocVitePlugin,
+  type PathIocPluginType,
 } from "@path-ioc/unplugin";
 ```
 
+The default export `pathIoc` exposes the same bundler factories as methods: `pathIoc.vite(options)`, `pathIoc.rolldown(options)`, `pathIoc.webpack(options)`, `pathIoc.rspack(options)`, `pathIoc.rollup(options)`, and `pathIoc.esbuild(options)`.
+
 ---
 
-## Configuration Options (`PathIocPluginOptions`)
+## Options (`PathIocPluginOptions`)
 
-| Option               | Type     | Default         | Description                                                                          |
-| :------------------- | :------- | :-------------- | :----------------------------------------------------------------------------------- |
-| **`modulesPath`**    | `string` | `'src/modules'` | Root directory to scan for modules. **v0.1.7+**: Supports targeted multi-module compilation using brace syntax (e.g., `src/modules/{core,admin}`). To maintain path determinism, wildcards (`*`, `?`) and nested braces are not supported. |
-| **`typeFileOutput`** | `string` | `'types'`       | Destination directory for auto-generated `ignore.modular.d.ts`. Add to `.gitignore`. |
+```ts
+interface PathIocPluginOptions {
+  typeFileOutput?: string;
+  modulesPath?: string;
+}
+```
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `modulesPath` | `string` | `"src/modules"` | Module scan directory relative to project root. Accepts an exact static path (`"src/modules"`) or a trailing single-level brace whitelist (`"src/modules/{core,admin}"`). Wildcards (`*`, `?`, `[]`) and mid-path or nested braces are rejected. |
+| `typeFileOutput` | `string` | `"types"` | Output directory (relative to project root) for `ignore.modular.d.ts`. Appends `ignore.*` to root `.gitignore` automatically when `.gitignore` is present. |
 
 ---
 
 ## Virtual Module (`virtual:modular-container`)
 
-The plugin injects the virtual module `virtual:modular-container` into your application at build time:
+Typed via `@path-ioc/unplugin/virtual` (referenced automatically at the top of generated `ignore.modular.d.ts`):
 
-```typescript
-import {
-  modules, // Complete module descriptor array: { key: string, module: IOCModule }[]
-  createModularContainer, // High-performance container bootstrapper: (targetContainer?: Record<string, any>) => Promise<ModularContainer>
-} from "virtual:modular-container";
+```ts
+declare module "virtual:modular-container" {
+  export const modules: Array<{
+    key: string;
+    module: {
+      main: (
+        modularContainer: Record<string, unknown> & { $logs?: string[] },
+        moduleDeclarationNames: string[],
+      ) => unknown | Promise<unknown>;
+      dependencies?: string[] | ((moduleDeclarationNames: string[]) => string[]);
+      order?: number;
+      skip?: boolean;
+    };
+  }>;
+
+  export function createModularContainer(
+    modularContainer?: ModularContainer,
+  ): Promise<ModularContainer>;
+}
 ```
 
-- **Compiled Graph Cache**: `createModularContainer` caches `compiledGraph` in a module-level closure. The DAG dependency graph is compiled only once at process cold start; subsequent high-concurrency requests reuse the static graph to hydrate per-request containers in ~21.2µs;
-- **Vite / Rolldown / Rollup**: Memory-streamed virtual module injection without generating temporary entry files on disk;
-- **Webpack 5 / Rspack**: Automatically creates a bridge file at `node_modules/.virtual-modular-container.js` to ensure 100% compatibility with Webpack module resolution.
+### Bundler Implementation Notes
+
+- **Vite / Rolldown / Rollup / esbuild**: Served in-memory via `\0virtual:modular-container` backed by `import.meta.glob(..., { eager: true })` with zero temporary JS files on disk.
+- **Webpack / Rspack**: Emits a `require.context` bridge at `node_modules/.virtual-modular-container.js` and aliases `virtual:modular-container` via `NormalModuleReplacementPlugin`.
+
+## Generated Global Interfaces
+
+`<typeFileOutput>/ignore.modular.d.ts` merges two interfaces into `declare global`:
+
+- **`ModuleMap`**: Maps every `fullName` and every unambiguous `shortName` to `typeof import("<relativeModuleDir>/index")`.
+- **`ModularContainer`**: Maps the same keys to `Awaited<ReturnType<typeof import("<relativeModuleDir>/index")["main"]>>`.

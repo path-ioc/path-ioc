@@ -1,30 +1,38 @@
-# Quick Start
-
-Get started with Path-IoC in under three minutes and experience lock-free, topological dependency injection based on physical file paths.
-
+---
+title: Quick Start
+description: Install packages, add a single-line bundler plugin, and run your first module graph.
 ---
 
-## 1. Install Dependencies
+# Quick Start
 
-```bash
-# Install core runtime engine
+## 1. Install
+
+::: code-group
+
+```bash [pnpm]
 pnpm add @path-ioc/core
-
-# Install universal build plugin as dev dependency
 pnpm add -D @path-ioc/unplugin
 ```
 
-> If you are using npm or yarn, simply replace the package manager command accordingly.
+```bash [npm]
+npm install @path-ioc/core
+npm install -D @path-ioc/unplugin
+```
 
----
+```bash [yarn]
+yarn add @path-ioc/core
+yarn add -D @path-ioc/unplugin
+```
 
-## 2. Configure Bundler Plugin
+:::
 
-Inject the unplugin adapter into your bundler configuration (works out of the box with zero configuration):
+## 2. Add the Bundler Plugin
 
-### Vite (`vite.config.ts`)
+By default, the plugin scans `src/modules` and writes global type declarations to `types/ignore.modular.d.ts` (see [`@path-ioc/unplugin`](/api/unplugin) for custom path options).
 
-```typescript
+::: code-group
+
+```ts [Vite (vite.config.ts)]
 import { defineConfig } from "vite";
 import pathIoc from "@path-ioc/unplugin";
 
@@ -33,124 +41,97 @@ export default defineConfig({
 });
 ```
 
-### Rolldown (`rolldown.config.ts`)
-
-```typescript
+```ts [Rolldown (rolldown.config.ts)]
 import { defineConfig } from "rolldown";
-import pathIoc from "@path-ioc/unplugin";
+import { rolldownPlugin as pathIoc } from "@path-ioc/unplugin";
 
 export default defineConfig({
-  plugins: [pathIoc.rolldown()],
+  plugins: [pathIoc()],
 });
 ```
 
-### Webpack (`webpack.config.js`)
-
-```javascript
-const { webpackPlugin } = require("@path-ioc/unplugin");
+```js [Webpack (webpack.config.js)]
+const { webpackPlugin: pathIoc } = require("@path-ioc/unplugin");
 
 module.exports = {
-  plugins: [webpackPlugin()],
+  plugins: [pathIoc()],
 };
 ```
 
-### Rspack (`rspack.config.js`)
-
-```javascript
-const { rspackPlugin } = require("@path-ioc/unplugin");
+```js [Rspack (rspack.config.js)]
+const { rspackPlugin: pathIoc } = require("@path-ioc/unplugin");
 
 module.exports = {
-  plugins: [rspackPlugin()],
+  plugins: [pathIoc()],
 };
 ```
 
-::: tip 💡 Zero Configuration & Optional Parameters
-By default, the plugin scans the physical directory `src/modules` and outputs TypeScript declarations to `types/ignore.modular.d.ts`. To customize paths:
+```js [Rollup (rollup.config.js)]
+import { rollupPlugin as pathIoc } from "@path-ioc/unplugin";
 
-```typescript
-pathIoc.vite({
-  modulesPath: "src/custom-modules", // Custom modules folder (default: 'src/modules')
-  typeFileOutput: "custom-types", // Custom declaration directory (default: 'types')
+export default {
+  plugins: [pathIoc()],
+};
+```
+
+```ts [esbuild]
+import { build } from "esbuild";
+import { esbuildPlugin as pathIoc } from "@path-ioc/unplugin";
+
+await build({
+  entryPoints: ["src/main.ts"],
+  bundle: true,
+  outdir: "dist",
+  plugins: [pathIoc()],
 });
 ```
 
 :::
 
----
+> [!TIP]
+> If your `tsconfig.json` (or `tsconfig.app.json` in Vite templates) restricts `"include": ["src"]`, add `"types"` so TypeScript picks up the generated global `ModularContainer` and `virtual:modular-container` declarations: `"include": ["src", "types"]`.
 
-## 3. Create Your First Modules
+## 3. Create Modules
 
-Create subdirectories inside `src/modules`, such as `src/modules/logger/index.ts`:
+Create module directories under `src/modules/`, export a `main` factory from `index.ts`, and declare upstream dependencies by short name:
 
-```typescript
-// src/modules/logger/index.ts
-export const main = () => {
-  return {
-    info(msg: string) {
-      console.log(`[INFO] ${new Date().toISOString()} - ${msg}`);
-    },
-    error(msg: string) {
-      console.error(`[ERROR] ${new Date().toISOString()} - ${msg}`);
-    },
-  };
+```ts
+// src/modules/config/index.ts
+export const main = () => ({
+  appName: "Path-IoC App",
+});
+```
+
+```ts
+// src/modules/domain/greeter/index.ts
+export const dependencies = ["config"];
+
+export const main = ({ config }: ModularContainer) => ({
+  welcome(user: string) {
+    return `[${config.appName}] Hello, ${user}`;
+  },
+});
+```
+
+```ts
+// src/modules/app/bootstrap/index.ts (Starter module: startup logic stays inside the mesh)
+export const dependencies = ["greeter"];
+
+export const main = ({ greeter }: ModularContainer) => {
+  console.log(greeter.welcome("Ada"));
+  // [Path-IoC App] Hello, Ada
 };
 ```
 
-Next, create an interdependent service at `src/modules/order/index.ts`:
+## 4. Ignite the Container
 
-```typescript
-// src/modules/order/index.ts
-export const main = (container: ModularContainer) => {
-  // Destructure logger directly with complete IDE auto-completion!
-  const { logger } = container;
+The host entrypoint acts strictly as an **ignition boundary**—calling `createModularContainer()` to wake the DAG and exiting immediately without leaking business calls outside the container:
 
-  return {
-    createOrder(id: string, amount: number) {
-      logger.info(`Creating order ${id} for $${amount}`);
-      return { id, amount, status: "CREATED" };
-    },
-  };
-};
-
-// Declare topological dependencies
-export const dependencies = ["logger"];
-```
-
-Next, create the application startup aggregator module `src/modules/start-app/index.ts` to coordinate initial workflows:
-
-```typescript
-// src/modules/start-app/index.ts
-export const main = (container: ModularContainer) => {
-  const { order, logger } = container;
-
-  logger.info("All services topologically ready, triggering startup workflow...");
-  order.createOrder("ORD_999", 299);
-};
-
-// 🔥 Killer Feature: Dynamic Functional Dependencies (Aggregator Pattern & Intuitive AOP)
-// Automatically wait for all other business modules without hardcoding individual names
-export const dependencies = (allModules: string[]) =>
-  allModules.filter((path) => path !== "/startApp");
-```
-
-> **Tip**: `dependencies` natively accepts either string arrays or higher-order filter functions. This is Path-IoC's signature strength: with functional dependencies, developers can implement the **Aggregator Pattern** and **Intuitive AOP** using standard JavaScript array methods without learning convoluted pointcut syntax. In frontend projects, `start-app` typically executes `createRoot().render(<App />)`; in backend projects, it calls `app.listen(port)`.
-
----
-
-## 4. Ignite Container at Application Entry
-
-In your root application entry (such as `src/main.ts` or `src/index.ts`), **simply ignite the container—never leak business logic outside IoC modules**:
-
-```typescript
+```ts
 // src/main.ts
 import { createModularContainer } from "virtual:modular-container";
 
-// Wake up the topological container; all initialization is governed by IoC modules
-createModularContainer();
+await createModularContainer();
 ```
 
-::: tip Architectural Philosophy: All Logic Belongs in Modules; Entry Only Ignites
-In pure Inversion of Control (IoC), the application entry point (`main.ts`) should remain completely pristine and lightweight, acting solely as an "ignition switch".
-
-Encapsulating initial business invocations, DOM mounting, or port binding within dedicated IoC modules like `start-app` ensures that all databases, configurations, and prerequisites are 100% topologically ready via `dependencies`, maintaining total non-invasiveness and testability.
-:::
+`createModularContainer` compiles and caches the static module graph on its first run, then executes `config` → `greeter` → `bootstrap` in topological order so application orchestration stays closed inside the module mesh.

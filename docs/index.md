@@ -3,187 +3,156 @@ layout: home
 
 hero:
   name: "Path-IoC"
-  text: "Wire your TypeScript modules by name, not by relative path."
-  tagline: "No decorators, no reflect-metadata: the pain points of traditional DI containers, gone. Wires 50 modules in 7.6µs, so even serverless cold starts barely notice it."
+  text: "Assemble TypeScript modules by path and short name."
+  tagline: "The build plugin scans module directories to generate global ModularContainer types; the runtime compiles a static DAG and populates containers in microseconds. Zero decorators, zero reflect-metadata."
   image:
     src: https://cdn.path-ioc.dev/path-ioc/logo.svg
-    alt: Path-IoC Logo
+    alt: Path-IoC
   actions:
     - theme: brand
-      text: Get Started
-      link: /guide/what-is-path-ioc
+      text: Quick Start ↗
+      link: /guide/quick-start
     - theme: alt
-      text: Architecture Manifesto
-      link: /guide/architecture-manifesto
+      text: Performance ↓
+      link: /reference/performance
     - theme: alt
-      text: Benchmarks (21µs)
-      link: /benchmarks/
-    - theme: alt
-      text: View on GitHub
+      text: GitHub
       link: https://github.com/path-ioc/path-ioc
-
-features:
-  - title: Application-Level Module System
-    details: Counterparts native ESM to replace fragile relative imports in business layers. One-line host ignition boots an autonomous Mesh universe where lifecycles and business logic circulate 100% internally.
-  - title: Physical Path as Contract
-    details: Eliminate thousands of fragile relative import lines. File paths map directly to logical contracts with mathematical certainty, preventing circular dependency deadlocks.
-  - title: 7.6 µs Lock-Free DAG
-    details: Pure synchronous topological scheduling. 50 nodes assembled in 7.6 microseconds, 500 nodes compiled in 496 microseconds. Zero overhead during HTTP request lifecycles.
-  - title: Zero-Config Type Generation
-    details: AST scanning paired with virtual modules generates complete TypeScript interfaces on file save. Enjoy 100% accurate IDE auto-completion with zero manual typing.
-  - title: Native Functional AOP
-    details: No decorators, no experimental metadata. Leverage JavaScript's first-class functions and higher-order proxies for non-invasive, aspect-oriented cross-cutting concerns.
-  - title: Serverless & Edge Ready
-    details: Static graph compilation combined with request-isolated containers. Zero metadata reflection easily satisfies strict 10ms-50ms CPU limits with 80% higher throughput.
 ---
 
-<div class="comparison-container">
-<div class="comparison-header">
-<div class="slogan-pill">No relative imports · No decorators · No reflect-metadata</div>
-<h2>Three Generations of IoC: Async Initialization & Assembly Prerequisite</h2>
-<p><b>Real-World Architecture</b>: Module A (<code>remoteConfig</code>) performs an async HTTP handshake on startup to fetch encrypted configuration, exposing a <b>pure synchronous function</b> <code>isEnabled(feature)</code>. Module B (<code>orderService</code>) must <b>synchronously invoke Module A's function</b> during its own instantiation to enable or disable features (Module B has an unnegotiable initialization prerequisite on Module A).</p>
+<div class="pi-home-install">
+  <code class="pi-install-cmd">pnpm add @path-ioc/core</code>
+  <code class="pi-install-cmd">pnpm add -D @path-ioc/unplugin</code>
 </div>
 
-<div class="comparison-grid">
-
-<div class="comparison-card comparison-card-spring">
-<div class="card-topbar">
-<span class="card-filename">spring/AppConfig.java</span>
-<span class="badge-spring">Spring · Classic @Bean Factory Pattern</span>
+<div class="pi-metrics-section">
+  <div class="pi-metrics-header">
+    <div>
+      <h2>Fast by static graph compilation.</h2>
+      <p>Compile the module DAG once on process startup; each container instantiation executes pre-sorted factory closures directly with zero Promise allocation on synchronous graphs. (Apple M5 / Node.js 24.3.0 / Mitata)</p>
+    </div>
+    <a class="pi-metrics-link" href="/reference/performance">Methodology &amp; full results ↗</a>
+  </div>
+  <div class="pi-metrics-grid">
+    <div class="pi-metric-card">
+      <div class="pi-metric-value">7.6<span class="pi-metric-unit">µs</span></div>
+      <div class="pi-metric-label">50-node sync instantiation</div>
+      <div class="pi-metric-note">Designed for isolated per-request containers in high-concurrency servers and edge workers.</div>
+    </div>
+    <div class="pi-metric-card">
+      <div class="pi-metric-value">496<span class="pi-metric-unit">µs</span></div>
+      <div class="pi-metric-label">500-node static graph compile</div>
+      <div class="pi-metric-note">One-time DFS topological sort, cycle check, and short-name ambiguity validation on cold start.</div>
+    </div>
+    <div class="pi-metric-card">
+      <div class="pi-metric-value">0<span class="pi-metric-unit">reflection</span></div>
+      <div class="pi-metric-label">No decorators or metadata tables</div>
+      <div class="pi-metric-note">Plain factory closures compatible with Vite, Rolldown, esbuild, and native type-stripping toolchains.</div>
+    </div>
+  </div>
 </div>
 
-```java
-// Spring: Relies on OS threads to block the startup thread until remote config is fetched
-@Configuration
-public class AppConfig {
+<div class="pi-section">
+  <h2>Directories as contracts, with generated container types</h2>
+  <p class="pi-section-lead">Create a folder under <code>src/modules/</code> and export a <code>main</code> factory. <code>@path-ioc/unplugin</code> maps folder names to camelCase short names in the global <code>ModularContainer</code> interface—eliminating cross-module relative <code>import</code> chains and manual composition root files.</p>
 
-  @Bean
-  public RemoteConfig remoteConfig() {
-    RemoteConfig config = new RemoteConfig();
-    config.initFromRemote(secretKey); // Blocks the current thread until config is ready
-    return config;
-  }
-
-  @Bean
-  public OrderService orderService(RemoteConfig remoteConfig) {
-    // Module B synchronously invokes Module A during container wiring
-    boolean enableDiscount = remoteConfig.isEnabled("vip_discount");
-    return new OrderService(enableDiscount);
-  }
-}
-```
-
-</div>
-
-<div class="comparison-card comparison-card-bad">
-<div class="card-topbar">
-<span class="card-filename">nestjs/app.module.ts</span>
-<span class="badge-negative">NestJS · Decorator Collapse & useFactory Regression</span>
-</div>
-
-```typescript
-// Pain Point: Class constructors cannot await! Using onModuleInit causes race condition silent bugs.
-// The OOP @Injectable() class syntax collapses and is forced to regress into verbose useFactory dictionaries:
-@Module({
-  providers: [
-    {
-      provide: "REMOTE_CONFIG",
-      useFactory: async () => {
-        const config = await fetchRemoteConfig(process.env.SECRET_KEY);
-        return { isEnabled: (feature: string) => config[feature] ?? false };
-      },
-    },
-    {
-      provide: "ORDER_SERVICE",
-      useFactory: (config: RemoteConfig) => {
-        // Module B must write glue code and manually manage string tokens in the fragile inject array
-        const enableDiscount = config.isEnabled("vip_discount");
-        return new OrderService(enableDiscount);
-      },
-      inject: ["REMOTE_CONFIG"],
-    },
-  ],
-})
-export class AppModule {}
-```
-
-</div>
-
-<div class="comparison-card comparison-card-good">
-<div class="card-topbar">
-<span class="card-filename">src/modules/ (remoteConfig & orderService)</span>
-<span class="badge-positive">Path-IoC · Native Async DAG & Zero-Race Assembly</span>
-</div>
-
-```typescript
-// Module A (src/modules/remoteConfig/index.ts): Native async function initialization, returns sync methods
+```ts
+// src/modules/infra/remote-config/index.ts
 export const main = async () => {
-  const config = await fetchRemoteConfig(process.env.SECRET_KEY);
+  const flags = await fetchFlags();
   return {
-    isEnabled(feature: string) {
-      return config[feature] ?? false;
-    }, // Data ready in closure, pure sync!
+    isEnabled: (key: string) => Boolean(flags[key]),
   };
 };
+```
 
-// Module B (src/modules/orderService/index.ts): Declare short-name dependency, consume synchronously
+```ts
+// src/modules/domain/order-service/index.ts
 export const dependencies = ["remoteConfig"];
 
-export const main = (container: ModularContainer) => {
-  const { remoteConfig } = container;
-  // Topological engine guarantees: remoteConfig's async task is 100% resolved before waking up orderService!
-  const enableDiscount = remoteConfig.isEnabled("vip_discount");
+export const main = ({ remoteConfig }: ModularContainer) => {
+  // Typed automatically as Awaited<ReturnType<typeof main>>
+  // Upstream async factories are guaranteed to resolve before this module runs
+  const discountEnabled = remoteConfig.isEnabled("vip_discount");
 
   return {
-    createOrder(item: string) {
-      return { item, price: enableDiscount ? 80 : 100 };
+    quote(price: number) {
+      return discountEnabled ? price * 0.8 : price;
     },
   };
 };
 ```
 
-</div>
+```ts
+// src/modules/app/bootstrap/index.ts (Starter module: business logic stays inside the mesh)
+export const dependencies = ["orderService"];
 
-</div>
-</div>
+export const main = ({ orderService }: ModularContainer) => {
+  console.log(orderService.quote(100)); // 80
+};
+```
 
-<div class="benchmark-dashboard">
-  <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 1rem;">
-    <div>
-      <span style="font-size: 0.8rem; font-weight: 700; color: var(--vp-c-brand-1); text-transform: uppercase; letter-spacing: 0.05em;">Performance Benchmark</span>
-      <h3 style="margin: 0.25rem 0 0 0; font-size: 1.5rem; font-weight: 800;">Hardware-Verified Benchmarks (Apple M5 / Node 24)</h3>
+```ts
+// src/main.ts (Host entrypoint: pure one-line ignition, zero business logic leakage)
+import { createModularContainer } from "virtual:modular-container";
+
+await createModularContainer();
+```
+
+  <div class="pi-traits-grid">
+    <div class="pi-trait-item">
+      <div class="pi-trait-title">Short name &amp; full path keys</div>
+      <p class="pi-trait-desc">Business modules consume dependencies by short name (<code>orderService</code>); architectural modules inspect full paths (<code>/domain/orderService</code>).</p>
     </div>
-    <a href="/benchmarks/" style="font-size: 0.9rem; font-weight: 600; color: var(--vp-c-brand-1);">View Detailed Methodology &rarr;</a>
+    <div class="pi-trait-item">
+      <div class="pi-trait-title">Incremental type generation</div>
+      <p class="pi-trait-desc">Adding or removing module directories updates <code>ignore.modular.d.ts</code> automatically during development and builds.</p>
+    </div>
+    <div class="pi-trait-item">
+      <div class="pi-trait-title">Concurrent async resolution</div>
+      <p class="pi-trait-desc">Mix sync and async <code>main</code> factories freely; independent async branches resolve concurrently via <code>Promise.all</code>.</p>
+    </div>
+    <div class="pi-trait-item">
+      <div class="pi-trait-title">Deterministic graph checks</div>
+      <p class="pi-trait-desc"><code>compileModuleGraph</code> catches missing keys, ambiguous short names, and dependency cycles with full cycle paths before instantiation.</p>
+    </div>
   </div>
-
-  <div class="benchmark-stats-grid">
-    <div class="benchmark-stat-card">
-      <div class="stat-label">50-Node Instantiation</div>
-      <div class="stat-value green">7.6 µs</div>
-      <div class="stat-desc">Microsecond-level direct container resolution. Zero request-time latency in serverless runtimes.</div>
-    </div>
-    <div class="benchmark-stat-card">
-      <div class="stat-label">500-Node Graph Compilation</div>
-      <div class="stat-value purple">496 µs</div>
-      <div class="stat-desc">Single cold-boot topological cycle validation, then 100% cached across high-frequency requests.</div>
-    </div>
-    <div class="benchmark-stat-card">
-      <div class="stat-label">Core Engine Footprint</div>
-      <div class="stat-value blue">8.8 KB</div>
-      <div class="stat-desc">Pure ES module closures. Zero external dependencies and zero reflect-metadata overhead.</div>
-    </div>
-  </div>
 </div>
 
-<div class="pro-commercial-banner">
+<div class="pi-section">
+  <h2>Dynamic aggregators and AOP with standard array filtering</h2>
+  <p class="pi-section-lead"><code>dependencies</code> accepts a predicate receiving all declared module paths. Route discovery, ORM schema aggregation, and <code>Proxy</code>-based method interception use plain JavaScript without framework-specific interceptor decorators.</p>
+
+```ts
+// src/modules/aspect/timing-logger/index.ts
+export const dependencies = (moduleNames: string[]) =>
+  moduleNames.filter((name) => name.startsWith("/api/"));
+
+export const main = (container: ModularContainer, moduleNames: string[]) => {
+  for (const key of moduleNames.filter((n) => n.startsWith("/api/"))) {
+    const target = container[key as keyof ModularContainer];
+    if (typeof target === "function") {
+      (container as Record<string, unknown>)[key] = async (...args: unknown[]) => {
+        const start = performance.now();
+        try {
+          return await target(...args);
+        } finally {
+          console.log(`${key}: ${(performance.now() - start).toFixed(2)}ms`);
+        }
+      };
+    }
+  }
+};
+```
+</div>
+
+<div class="pi-cta-box">
   <div>
-    <span class="pro-banner-badge">Production SaaS Boilerplate</span>
-    <h3 class="pro-banner-title">Build Global Edge Products with Path-IoC Pro</h3>
-    <p class="pro-banner-desc">Full-stack commercial starter kit integrating Cloudflare Workers, Hono, React 19, Path-IoC, Tailwind CSS, Stripe Global Payments, and D1 Database. Launch your SaaS in days instead of months.</p>
+    <h3>Start with your first module directory</h3>
+    <p>Configure the build plugin once to enable module discovery, global types, and isolated per-request containers.</p>
   </div>
-  <div>
-    <a href="/templates/pro-boilerplate" class="pro-banner-action">
-      Explore Pro Boilerplate &rarr;
-    </a>
+  <div class="pi-cta-links">
+    <a class="pi-btn-primary" href="/guide/quick-start">Quick Start ↗</a>
+    <a class="pi-btn-secondary" href="/guide/why-path-ioc">Why Path-IoC →</a>
   </div>
 </div>
