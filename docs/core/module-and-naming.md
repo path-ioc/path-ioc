@@ -50,6 +50,10 @@ export interface IOCModule {
 | `skip` | No | `false` | When `true`, skips calling `main` at runtime and preserves pre-populated seed values on the target container (e.g. per-request HTTP context). |
 
 > [!NOTE]
+> **Only two canonical ways to access the container**:
+> 1. **First parameter of `main`** (universal standard, and the **only valid way** in per-request isolated server environments): `export const main = (container: ModularContainer) => ...`;
+> 2. **Client global singleton `modularContainer`** (browser/desktop SPAs only, allowing named React components to destructure dependencies inside the component body while preserving Vite HMR boundaries—**never `import` a container instance inside modules**).
+>
 > **Initialization dependencies vs. call-time reads**: Only list dependencies that `main` reads or wraps immediately during assembly. Collaborators read inside returned methods or React components at call time do not form initialization cycles even when two services call each other's methods at runtime.
 
 ## Zero-Promise Sync Fast-Path & Concurrent Async DAG

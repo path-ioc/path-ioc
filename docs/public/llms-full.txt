@@ -230,6 +230,10 @@ export interface IOCModule {
 | `skip` | No | `false` | When `true`, skips calling `main` at runtime and preserves pre-populated seed values on the target container (e.g. per-request HTTP context). |
 
 > [!NOTE]
+> **Only two canonical ways to access the container**:
+> 1. **First parameter of `main`** (universal standard, and the **only valid way** in per-request isolated server environments): `export const main = (container: ModularContainer) => ...`;
+> 2. **Client global singleton `modularContainer`** (browser/desktop SPAs only, allowing named React components to destructure dependencies inside the component body while preserving Vite HMR boundaries—**never `import` a container instance inside modules**).
+>
 > **Initialization dependencies vs. call-time reads**: Only list dependencies that `main` reads or wraps immediately during assembly. Collaborators read inside returned methods or React components at call time do not form initialization cycles even when two services call each other's methods at runtime.
 
 ## Zero-Promise Sync Fast-Path & Concurrent Async DAG
@@ -284,14 +288,15 @@ import { createModularContainer } from "virtual:modular-container";
 await createModularContainer();
 ```
 
-To populate a fixed exported object reference in place (common in browser SPAs), import `modules` and call `initialize` from `@path-ioc/core`:
+In browser SPAs where a single client container is attached to `globalThis.modularContainer` for React components, import `modules` and call `initialize` from `@path-ioc/core`:
 
 ```ts
 import { initialize } from "@path-ioc/core";
 import { modules } from "virtual:modular-container";
 
-export const modularContainer = {} as ModularContainer;
-await initialize(modules, modularContainer);
+const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
+  {} as ModularContainer);
+await initialize(modules, container);
 ```
 
 ## Mode 2: Standalone `@path-ioc/core` (No Bundler / Node CLI)
@@ -662,14 +667,18 @@ export const main = ({ AppRoot }: ModularContainer) => {
 
 # React HMR, Testing & Pitfalls
 
-## 1. React Component Modules (Preserving Vite HMR Without Relative Path Lock-In)
+## 1. React Component Modules (Client Global Singleton + Vite HMR)
 
-In browser SPAs, attach the singleton container to `globalThis.modularContainer` and declare its global type once so component modules never write depth-locked `../../../container` imports:
+In browser SPAs, the bootstrap script attaches the singleton container to `globalThis.modularContainer` and declares the global constant so modules never import a container file:
 
 ```ts
-// src/container.ts
-export const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
+// src/container-launch.ts
+import { initialize } from "@path-ioc/core";
+import { modules } from "virtual:modular-container";
+
+const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
   {} as ModularContainer);
+await initialize(modules, container);
 
 declare global {
   const modularContainer: ModularContainer;
@@ -684,7 +693,7 @@ import React from "react";
 
 // 1. Named export preserves Vite React Fast Refresh HMR boundary
 export const UserProfileCard: React.FC<{ userId: string }> = ({ userId }) => {
-  // 2. Destructure inside the component body (zero ../../../ imports; folder depth stays freely movable)
+  // 2. Destructure the client global singleton modularContainer inside the component body
   const { UserAvatar, i18n } = modularContainer;
 
   return (

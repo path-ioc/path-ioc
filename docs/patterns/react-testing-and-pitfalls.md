@@ -5,14 +5,18 @@ description: Vite React Fast Refresh component export pattern, zero-container un
 
 # React HMR, Testing & Pitfalls
 
-## 1. React Component Modules (Preserving Vite HMR Without Relative Path Lock-In)
+## 1. React Component Modules (Client Global Singleton + Vite HMR)
 
-In browser SPAs, attach the singleton container to `globalThis.modularContainer` and declare its global type once so component modules never write depth-locked `../../../container` imports:
+In browser SPAs, the bootstrap script attaches the singleton container to `globalThis.modularContainer` and declares the global constant so modules never import a container file:
 
 ```ts
-// src/container.ts
-export const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
+// src/container-launch.ts
+import { initialize } from "@path-ioc/core";
+import { modules } from "virtual:modular-container";
+
+const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
   {} as ModularContainer);
+await initialize(modules, container);
 
 declare global {
   const modularContainer: ModularContainer;
@@ -27,7 +31,7 @@ import React from "react";
 
 // 1. Named export preserves Vite React Fast Refresh HMR boundary
 export const UserProfileCard: React.FC<{ userId: string }> = ({ userId }) => {
-  // 2. Destructure inside the component body (zero ../../../ imports; folder depth stays freely movable)
+  // 2. Destructure the client global singleton modularContainer inside the component body
   const { UserAvatar, i18n } = modularContainer;
 
   return (

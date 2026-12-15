@@ -5,14 +5,18 @@ description: 前端 React 组件兼容 Vite 热更新的导出写法、零容器
 
 # React HMR、测试与避坑
 
-## 1. 前端 React 组件模块（兼容 Vite HMR 且零相对路径锁定）
+## 1. 前端 React 组件模块（全局单例 + Vite HMR）
 
-在客户端单页应用中，将单例容器挂载到 `globalThis.modularContainer` 并声明全局类型，避免在各层深的组件模块内编写 `../../../container` 相对路径：
+在客户端单页应用中，点火入口将单例容器挂载到 `globalThis.modularContainer` 并声明全局常量，模块内无需导入任何容器文件：
 
 ```ts
-// src/container.ts
-export const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
+// src/container-launch.ts
+import { initialize } from "@path-ioc/core";
+import { modules } from "virtual:modular-container";
+
+const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
   {} as ModularContainer);
+await initialize(modules, container);
 
 declare global {
   const modularContainer: ModularContainer;
@@ -27,7 +31,7 @@ import React from "react";
 
 // 1. 具名导出组件：保留 Vite React Fast Refresh 热更新边界
 export const UserProfileCard: React.FC<{ userId: string }> = ({ userId }) => {
-  // 2. 在组件内部解构全局容器（零 ../../../ 相对路径锁定，任意移动目录层级无需改代码）
+  // 2. 在组件函数体内部直接解构客户端全局单例 modularContainer
   const { UserAvatar, i18n } = modularContainer;
 
   return (

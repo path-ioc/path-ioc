@@ -44,14 +44,15 @@ import { createModularContainer } from "virtual:modular-container";
 await createModularContainer();
 ```
 
-如果前端单页应用希望原地填充一个已导出的固定单例引用，可导入 `modules` 配合 `@path-ioc/core` 的 `initialize`：
+在前端单页应用中，若需要将客户端单例挂载到 `globalThis.modularContainer` 供 React 组件直接解构，可导入 `modules` 配合 `@path-ioc/core` 的 `initialize`：
 
 ```ts
 import { initialize } from "@path-ioc/core";
 import { modules } from "virtual:modular-container";
 
-export const modularContainer = {} as ModularContainer;
-await initialize(modules, modularContainer);
+const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
+  {} as ModularContainer);
+await initialize(modules, container);
 ```
 
 ## 模式二：纯 `@path-ioc/core` 独立运行（无打包器 / Node CLI）

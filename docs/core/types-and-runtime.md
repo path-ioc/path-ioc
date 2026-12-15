@@ -44,14 +44,15 @@ import { createModularContainer } from "virtual:modular-container";
 await createModularContainer();
 ```
 
-To populate a fixed exported object reference in place (common in browser SPAs), import `modules` and call `initialize` from `@path-ioc/core`:
+In browser SPAs where a single client container is attached to `globalThis.modularContainer` for React components, import `modules` and call `initialize` from `@path-ioc/core`:
 
 ```ts
 import { initialize } from "@path-ioc/core";
 import { modules } from "virtual:modular-container";
 
-export const modularContainer = {} as ModularContainer;
-await initialize(modules, modularContainer);
+const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
+  {} as ModularContainer);
+await initialize(modules, container);
 ```
 
 ## Mode 2: Standalone `@path-ioc/core` (No Bundler / Node CLI)
