@@ -84,7 +84,7 @@ Legacy helpers such as `getModuleNameByPrefix` have been removed. `dependencies`
 
   export const dependencies = (moduleNames: string[]) => [
 -   ...getModuleNameByPrefix(moduleNames, "/plugins/"),
-+   ...moduleNames.filter((name) => name.startsWith("/plugins/")),
++   ...moduleNames.filter((name) => name.includes("/plugins/")),
     "configService",
   ];
 ```

@@ -10,15 +10,24 @@ description: "Zero extra framework APIs: isolate request context per HTTP call o
 
 In single-threaded Node.js and Cloudflare Workers runtimes, concurrent requests share process memory. Two orthogonal practices provide **strict per-request context isolation** alongside **cross-request connection pool reuse**.
 
-## 1. Type the Request Context (`skip: true`, Zero Dependency Declaration)
+## 1. Type the Request Context (`skip: true`, Zero Cross-Module Imports)
+
+Declare shared host environment types in an ambient `.d.ts` file (such as `src/env.d.ts`) so the host entrypoint never imports types out of `src/modules/*`:
+
+```ts
+// src/env.d.ts
+interface AppEnv {
+  Bindings: {
+    DATABASE_URL: string;
+  };
+}
+```
 
 Create a placeholder module with `skip = true` solely so `@path-ioc/unplugin` types `requestContext` on the global `ModularContainer` interface (runtime execution of `main` is skipped):
 
 ```ts
 // src/modules/request-context/index.ts
 import type { Context } from "hono";
-
-export type AppEnv = { Bindings: { DATABASE_URL: string } };
 
 export const skip = true;
 export const main = (): Context<AppEnv> => ({}) as Context<AppEnv>;
@@ -33,30 +42,34 @@ Call `createModularContainer({ requestContext: c })` **once per incoming HTTP re
 
 ### Pattern A (Recommended): `app.use` Middleware + `context.res` Pure Ignition
 
-Hono's `Context` provides a `c.res` setter (which merges prepared headers and marks `c.finalized = true`), and `app.use` middleware allows returning `Promise<void>`. A starter module inside the mesh writes `requestContext.res` directly, keeping **the Hono host file 100% unaware of any internal module names**:
+Hono's `Context` provides a `c.res` setter (which merges prepared headers and marks `c.finalized = true`), and `app.use` middleware allows returning `Promise<void>`. A starter module inside the mesh matches all `/api/` modules via `includes("/api/")` and writes `requestContext.res` directly—keeping **the Hono host file 100% free of imports or module names from `src/modules/`**:
 
 ```ts
 // 1. In-mesh gateway starter: src/modules/gateway/http-starter/index.ts
 export const dependencies = (names: string[]) =>
-  names.filter((n) => n.startsWith("/api/"));
+  names.filter((n) => n.includes("/api/"));
 
 export const main = async (container: ModularContainer, names: string[]) => {
   const { requestContext } = container;
-  const path = requestContext.req.path;
-  const routes = new Set(names.filter((n) => n.startsWith("/api/")));
+  // Normalize "/api/..." suffix so both /api/users/getUser and /billing/api/users/getUser work
+  const routeMap = new Map(
+    names
+      .filter((n) => n.includes("/api/"))
+      .map((fullName) => [fullName.replace(/^.*?(?=\/api\/)/, ""), fullName]),
+  );
 
-  if (routes.has(path)) {
-    const handler = (container as unknown as Record<string, () => Promise<Response>>)[path];
+  const targetKey = routeMap.get(requestContext.req.path);
+  if (targetKey) {
+    const handler = (container as unknown as Record<string, () => Promise<Response>>)[targetKey];
     requestContext.res = await handler(); // Finalizes Hono Context directly
   }
 };
 ```
 
 ```ts
-// 2. Hono host entrypoint: src/index.ts (pure ignition, zero internal module references)
+// 2. Hono host entrypoint: src/index.ts (zero imports from ./modules/*, pure ignition)
 import { Hono } from "hono";
 import { createModularContainer } from "virtual:modular-container";
-import type { AppEnv } from "./modules/request-context";
 
 const app = new Hono<AppEnv>();
 
@@ -89,10 +102,10 @@ app.all("/api/*", async (c) => {
 
 ## 3. Reuse Heavy Connections Across Requests (`memoizeModule`)
 
-Database pools and Redis clients should initialize once per process. Wrap their `main` factory with a plain JavaScript closure:
+Database pools and Redis clients should initialize once per process. Place the helper at `src/memoize-module.ts` and configure a root path alias (`"paths": { "@/*": ["./src/*"] }` in `tsconfig.json`)—**never use deep `../../../` relative imports inside IoC modules, which locks a module to a fixed folder depth**:
 
 ```ts
-// src/utils/memoize-module.ts
+// src/memoize-module.ts
 export const memoizeModule = <
   Result,
   T extends (container: ModularContainer, moduleNames: string[]) => Result,
@@ -120,11 +133,11 @@ export const memoizeModule = <
 };
 ```
 
-Apply it to an infrastructure module (no `dependencies` needed):
+Import via `@/memoize-module` from any folder depth so relocating the module never edits imports:
 
 ```ts
 // src/modules/infra/db/index.ts
-import { memoizeModule } from "../../../utils/memoize-module";
+import { memoizeModule } from "@/memoize-module";
 
 export const main = memoizeModule(({ requestContext }: ModularContainer) => {
   // Read immutable worker env bindings on first request (or process.env on Node.js)

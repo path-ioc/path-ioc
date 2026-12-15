@@ -121,15 +121,15 @@ await createModularContainer();
 
 <div class="pi-section">
   <h2>Dynamic aggregators and AOP with standard array filtering</h2>
-  <p class="pi-section-lead"><code>dependencies</code> accepts a predicate receiving all declared module paths. Route discovery, ORM schema aggregation, and <code>Proxy</code>-based method interception use plain JavaScript without framework-specific interceptor decorators.</p>
+  <p class="pi-section-lead"><code>dependencies</code> accepts a predicate receiving all declared module paths. Route discovery, ORM schema aggregation, and <code>Proxy</code>-based method interception use plain <code>includes</code> segment matching without framework-specific interceptor decorators—staying resilient across multi-business folder hierarchies.</p>
 
 ```ts
 // src/modules/aspect/timing-logger/index.ts
 export const dependencies = (moduleNames: string[]) =>
-  moduleNames.filter((name) => name.startsWith("/api/"));
+  moduleNames.filter((name) => name.includes("/api/"));
 
 export const main = (container: ModularContainer, moduleNames: string[]) => {
-  for (const key of moduleNames.filter((n) => n.startsWith("/api/"))) {
+  for (const key of moduleNames.filter((n) => n.includes("/api/"))) {
     const target = container[key as keyof ModularContainer];
     if (typeof target === "function") {
       (container as Record<string, unknown>)[key] = async (...args: unknown[]) => {
