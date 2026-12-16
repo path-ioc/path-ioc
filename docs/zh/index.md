@@ -121,7 +121,7 @@ await createModularContainer();
 
 <div class="pi-section">
   <h2>用原生数组过滤实现动态聚合与 AOP</h2>
-  <p class="pi-section-lead"><code>dependencies</code> 支持传入函数以接收全部已声明模块的完整路径列表。路由自动收集、ORM 实体汇总与基于 <code>Proxy</code> 的方法切面均可直接用 <code>includes</code> 匹配路径片段编写，无需额外的框架注解，天然兼容多业务目录分层。</p>
+  <p class="pi-section-lead"><code>dependencies</code> 支持传入函数以接收全部已声明模块的完整路径列表。路由自动收集、ORM 实体汇总与高阶函数覆写切面均可直接用 <code>includes</code> 匹配路径片段编写，无需额外的框架注解，天然兼容多业务目录分层。</p>
 
 ```ts
 // src/modules/aspect/timing-logger/index.ts
@@ -144,6 +144,7 @@ export const main = (container: ModularContainer, moduleNames: string[]) => {
   }
 };
 ```
+
 </div>
 
 <div class="pi-cta-box">

@@ -14,12 +14,10 @@ description: 使用确定性大括号语法按需编译模块子集，以及使�
 import { defineConfig } from "vite";
 import pathIoc from "@path-ioc/unplugin";
 
-const slice = process.env.WEB_MODULES; // 例如 "core,billing"
-
 export default defineConfig({
   plugins: [
     pathIoc.vite({
-      modulesPath: slice ? `src/modules/{${slice}}` : "src/modules",
+      modulesPath: "src/modules/{core,billing}",
     }),
   ],
 });

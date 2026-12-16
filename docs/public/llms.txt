@@ -20,8 +20,8 @@
 
 ## Patterns (Plain JS/TS Idioms, Zero Extra APIs)
 - [Server Isolation & Caching](https://path-ioc.dev/patterns/server-isolation): Per-request containers with `skip: true` seed context on Hono / Cloudflare Workers, plus plain JS `memoizeModule` closure caching.
-- [Aggregators & AOP](https://path-ioc.dev/patterns/aggregators-and-aop): Predicate `dependencies(names)` with `Array.prototype.filter` and native `Proxy` weaving.
-- [React HMR, Testing & Pitfalls](https://path-ioc.dev/patterns/react-testing-and-pitfalls): Vite React Fast Refresh export pattern, zero-container unit testing, and six anti-patterns to avoid.
+- [Aggregators & AOP](https://path-ioc.dev/patterns/aggregators-and-aop): Predicate `dependencies(names)` with `Array.prototype.filter` and plain higher-order function wrapping & reassignment.
+- [React, Testing & Boundaries](https://path-ioc.dev/patterns/react-testing-and-pitfalls): Two-file private `.tsx` React HMR pattern, zero-container unit testing, timing rules, and architectural boundaries.
 
 ## API & Reference
 - [@path-ioc/core API](https://path-ioc.dev/api/core)

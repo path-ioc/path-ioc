@@ -14,12 +14,10 @@ In multi-app monorepos, `modulesPath` in both `@path-ioc/unplugin` and `@path-io
 import { defineConfig } from "vite";
 import pathIoc from "@path-ioc/unplugin";
 
-const slice = process.env.WEB_MODULES; // e.g. "core,billing"
-
 export default defineConfig({
   plugins: [
     pathIoc.vite({
-      modulesPath: slice ? `src/modules/{${slice}}` : "src/modules",
+      modulesPath: "src/modules/{core,billing}",
     }),
   ],
 });

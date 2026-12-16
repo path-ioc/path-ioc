@@ -1,21 +1,22 @@
 ---
-title: React HMR, Testing & Pitfalls
-description: Vite React Fast Refresh component export pattern, zero-container unit testing, and eight anti-patterns to avoid.
+title: React, Testing & Boundaries
+description: Protocol-pure React component modules, zero-container unit testing, and Path-IoC's initialization timing rules and architectural boundaries.
 ---
 
-# React HMR, Testing & Pitfalls
+# React, Testing & Boundaries
 
-## 1. React Component Modules (Client Global Singleton + Vite HMR)
+## 1. React Component Modules (Client Global Singleton & Private `.tsx` for HMR)
 
-In browser SPAs, the bootstrap script attaches the singleton container to `globalThis.modularContainer` and declares the global constant so modules never import a container file:
+In browser SPAs, the bootstrap script attaches the singleton container to `globalThis.modularContainer` and declares the global constant so modules never import a container instance file:
 
 ```ts
 // src/container-launch.ts
 import { initialize } from "@path-ioc/core";
 import { modules } from "virtual:modular-container";
 
-const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
-  {} as ModularContainer);
+const container = ((
+  globalThis as unknown as { modularContainer: ModularContainer }
+).modularContainer = {} as ModularContainer);
 await initialize(modules, container);
 
 declare global {
@@ -23,15 +24,12 @@ declare global {
 }
 ```
 
-Vite's React Fast Refresh requires files to **export named PascalCase component functions** to recognize HMR boundaries. Name the folder in PascalCase (preserving its uppercase `shortName`), export both the named component and `main`, and destructure the global `modularContainer` **inside the component body**:
+Vite's React Fast Refresh requires a component file to **export only React components** to form a self-accepting HMR boundary (`import.meta.hot.accept()`), whereas an IoC entrypoint must export `main`. Name the module folder in PascalCase (preserving an uppercase `shortName` such as `modularContainer.UserProfileCard`) and split the module into a **protocol-only `index.ts`** plus a **private sibling `UserProfileCard.tsx`**:
 
 ```tsx
-// src/modules/components/UserProfileCard/index.tsx
-import React from "react";
-
-// 1. Named export preserves Vite React Fast Refresh HMR boundary
-export const UserProfileCard: React.FC<{ userId: string }> = ({ userId }) => {
-  // 2. Destructure the client global singleton modularContainer inside the component body
+// src/modules/components/UserProfileCard/UserProfileCard.tsx
+export default function UserProfileCard({ userId }: { userId: string }) {
+  // Render-time lookup: the full graph is already initialized before the root tree mounts
   const { UserAvatar, i18n } = modularContainer;
 
   return (
@@ -40,16 +38,25 @@ export const UserProfileCard: React.FC<{ userId: string }> = ({ userId }) => {
       <span>{i18n.t("user.profile")}</span>
     </section>
   );
-};
-
-// 3. Export main so Path-IoC mounts modularContainer.UserProfileCard
-export const main = () => UserProfileCard;
-export const dependencies = ["UserAvatar", "i18n"];
+}
 ```
+
+```ts
+// src/modules/components/UserProfileCard/index.ts
+import UserProfileCard from "./UserProfileCard";
+
+// Export only Path-IoC protocol fields; use lazy(() => import("./UserProfileCard")) for code-splitting
+export const main = () => UserProfileCard;
+```
+
+> [!NOTE]
+> **Why this two-file split preserves both black-box encapsulation and Vite HMR**:
+> 1. **Stateful Fast Refresh without bubbling**: Because `UserProfileCard.tsx` exports only a named/default React component function, `@vitejs/plugin-react` self-accepts HMR updates right inside `UserProfileCard.tsx` (never bubbling up to `index.ts` or `virtual:modular-container`) and swaps the live Fiber implementation in place via `react-refresh` while preserving `useState` state. Avoid exporting non-component runtime values from `UserProfileCard.tsx`, and never re-export the component from `index.ts`.
+> 2. **Render-time collaborators do not belong in `dependencies`**: `index.ts`'s `main` simply returns the component reference without invoking `UserAvatar` or `i18n` during initialization. Omitting render-time collaborators from `dependencies` keeps the startup DAG minimal and naturally permits mutually referencing UI components (such as modals or recursive trees) without triggering artificial cycle errors. Only modules accessed *while `main()` itself executes* (for example, calling `i18n.merge(...)` during bootstrap or wrapping a dynamic import with a `withLazy` helper) belong in `dependencies`.
 
 ## 2. Unit & Integration Testing
 
-Because modules are plain factory functions, no special test container API is needed:
+Because modules are plain factory functions, no dedicated test container API is needed:
 
 - **Direct `main` unit tests**: Test files (outside the module mesh) import `main` and pass a plain object literal with mock properties—zero bundler or container setup:
   ```ts
@@ -66,15 +73,19 @@ Because modules are plain factory functions, no special test container API is ne
     expect((await service.place("pro")).id).toBe("1");
   });
   ```
-- **Topological integration tests**: In Vitest (configured with `pathIoc.vite()`), import `modules` from `virtual:modular-container`, replace specific infrastructure entries via `modules.map(...)`, and run `compileModuleGraph` + `instantiateModuleContainer` to verify real domain wiring and AOP aspects together.
+- **Topological integration tests**: In Vitest (configured with `pathIoc.vite()`), import `modules` from `virtual:modular-container`, replace specific infrastructure entries via `modules.map(...)`, and run `compileModuleGraph` + `instantiateModuleContainer` to verify real domain wiring and aspect wrappers together.
 
-## 3. Eight Pitfalls to Avoid
+## 3. Core Timing Rules & Architectural Boundaries
 
-1. **Never leak business logic into the host entrypoint (treating the container as an external Service Locator)**: Do not write `const c = await createModularContainer(); c.orderService.create(...)` in `src/main.ts`. Place startup orchestration inside a starter module (`src/modules/app/bootstrap/index.ts`) so `src/main.ts` remains a pure one-line ignition boundary.
-2. **Never `import` values or types out of IoC modules**: IoC modules are black-box units. Cross-module imports bypass `Proxy` aspects and pull excluded folders into `{slice}` builds; shared host types (such as `AppEnv`) belong in ambient `.d.ts` files rather than being exported from `./modules/request-context` into `src/index.ts`.
-3. **Never use deep `../../` relative imports inside IoC modules to reach host utilities**: Writing `../../../utils/xxx` locks a module to a fixed directory depth, breaking location transparency when reorganizing folders. Reference host-level helpers via a root path alias (such as `@/memoize-module`) or globals (private `./helper.ts` files inside the *same* module folder are fine).
-4. **Never destructure `modularContainer` at file top level**: `import.meta.glob(..., { eager: true })` evaluates module files before `initialize()` runs, yielding `undefined`. Destructure inside `main` or inside React components/Hooks.
-5. **Avoid `fullName` in business `dependencies`, and prefer `includes` over `startsWith` in dynamic filters**: Business modules should depend on `shortName` (`"dbPool"`); aggregators and aspects should match segments with `name.includes("/api/")` rather than `startsWith("/api/")` so multi-business hierarchies (`/billing/api/...`) continue working without changes.
-6. **Never capture per-request data inside `memoizeModule`**: Process-level closures are shared across requests; never read or store `req.header("Authorization")` or user session state inside them.
-7. **Do not hide missing dependencies behind null checks**: Avoid `{UserAvatar && <UserAvatar />}`; declare `"UserAvatar"` in `dependencies` so misconfigured slices fail fast at startup.
-8. **Never omit the `main` function export**: Every module folder—including side-effect starters and `export const skip = true` placeholders—must export `export const main = () => ...`.
+Path-IoC's constraints fall cleanly into two distinct categories: **initialization timing rules** (violating them causes immediate runtime errors) and **architectural boundaries** (violating them still runs, but causes structural decay over time).
+
+### Initialization Timing Rules
+
+1. **Never read `modularContainer` at module file top level**: Bundler module collection evaluates files before `initialize()` runs, so top-level reads always see `undefined`. Access `container` only inside `main` or inside the functions and components it returns.
+2. **Separate initialization-time `dependencies` from call-time lookups**: Declare `dependencies` strictly for collaborators read *during `main()` execution*. Collaborators looked up on `container` later inside returned methods or React component renders are call-time lookups—do not list them in `dependencies`, where they add unnecessary edges and false circular dependencies.
+
+### Architectural Boundaries (Preventing Decay)
+
+1. **Keep module entrypoints strictly black-boxed (no extra `export`s, no cross-module `import`s)**: Every `index.ts(x)` may export only the four protocol fields (`main`, `dependencies`, `order`, `skip`)—never export components, helpers, or domain types, and never `import` from another IoC module's files (direct imports bypass container aspect overrides and break `{slice}` build isolation; shared host environment types belong in ambient `.d.ts` files).
+2. **Keep the host entrypoint to one-line ignition—never use the container as an external Service Locator**: Avoid writing `const c = await createModularContainer(); c.orderService.create(...)` in `src/main.ts`. Move startup orchestration into a leaf Starter module inside the mesh so the host entrypoint stays decoupled from domain logic.
+3. **Use `shortName` for business dependencies and `includes` for architectural scans**: Business modules depend on location-transparent `shortName` keys (e.g. `"dbPool"`) so moving directories breaks zero consumers; aggregators and aspects filter `fullName` lists with `name.includes("/api/")` rather than `startsWith("/api/")` to remain compatible across multi-business folder slices (`/billing/api/...`).

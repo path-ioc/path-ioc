@@ -21,7 +21,7 @@ const enSidebar: DefaultTheme.SidebarItem[] = [
     items: [
       { text: "Server Isolation & Caching", link: "/patterns/server-isolation" },
       { text: "Aggregators & AOP", link: "/patterns/aggregators-and-aop" },
-      { text: "React HMR, Testing & Pitfalls", link: "/patterns/react-testing-and-pitfalls" },
+      { text: "React, Testing & Boundaries", link: "/patterns/react-testing-and-pitfalls" },
     ],
   },
   {
@@ -65,7 +65,7 @@ const zhSidebar: DefaultTheme.SidebarItem[] = [
     items: [
       { text: "服务端隔离与连接复用", link: "/zh/patterns/server-isolation" },
       { text: "动态聚合与 AOP 切面", link: "/zh/patterns/aggregators-and-aop" },
-      { text: "React HMR、测试与避坑", link: "/zh/patterns/react-testing-and-pitfalls" },
+      { text: "React 组件、测试与架构边界", link: "/zh/patterns/react-testing-and-pitfalls" },
     ],
   },
   {

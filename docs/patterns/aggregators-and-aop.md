@@ -1,12 +1,12 @@
 ---
 title: Aggregators & AOP
-description: Combine predicate dependencies with native Array.filter, includes segment matching, and Proxy for automatic route discovery and non-invasive aspects.
+description: Combine predicate dependencies with native Array.filter, includes segment matching, and plain function wrapping & reassignment for automatic route discovery and non-invasive aspects.
 ---
 
 # Aggregators & AOP
 
 > [!NOTE]
-> Path-IoC has no custom `@Controller` or `@UseInterceptors` decorators. Passing a filter function to `dependencies` lets you build auto-discovering aggregators, method-level aspects, and self-contained starters using standard `Array.prototype.filter` and `Proxy`.
+> Path-IoC builds zero AOP concepts into its core and defines no custom `@Controller` or `@UseInterceptors` decorators. Passing a filter function to `dependencies` lets you build auto-discovering aggregators, method-level aspects, and self-contained starters using standard `Array.prototype.filter` and plain higher-order function reassignment.
 
 ## 1. Dynamic Aggregators (Routes, Widgets, ORM Schemas)
 
@@ -19,8 +19,9 @@ Adding a new API endpoint, form widget, or ORM entity requires only creating a f
 // src/modules/billing/api/users/get-user/index.ts  (fullName: "/billing/api/users/getUser")
 export const dependencies = ["db"];
 
-export const main = ({ requestContext, db }: ModularContainer) => {
+export const main = (container: ModularContainer) => {
   return async () => {
+    const { requestContext, db } = container;
     const id = requestContext.req.query("id") ?? "";
     return requestContext.json(await db.findUser(id));
   };
@@ -50,9 +51,11 @@ export const main = (container: ModularContainer, names: string[]) => {
 };
 ```
 
-## 2. Non-Invasive AOP Aspects (Native `Proxy` Weaving)
+## 2. Non-Invasive AOP Aspects (Function Wrapping & In-Place Reassignment)
 
-Because modules read collaborators from `container` rather than importing files directly, an aspect module declares target paths in `dependencies`—guaranteeing **all target modules initialize before the aspect runs**. Replacing those container entries with a `Proxy` intercepts downstream calls transparently.
+In a dynamic language like JavaScript/TypeScript, aspect-oriented interception is simply **higher-order function wrapping**—no dynamic proxy black box is required.
+
+Because modules perform call-time **Dependency Lookup** against `container` rather than importing files directly, an aspect module declares target paths in `dependencies`—guaranteeing **all target modules initialize before the aspect runs**. Wrapping methods in plain closures and reassigning the container entries in place intercepts subsequent call-time lookups transparently:
 
 ```ts
 // src/modules/core/aspect/domain-telemetry/index.ts
@@ -68,38 +71,40 @@ export const main = (container: ModularContainer, names: string[]) => {
     const original = raw[fullName];
     if (typeof original !== "object" || original === null) continue;
 
-    const proxied = new Proxy(original, {
-      get(target, prop, receiver) {
-        const fn = Reflect.get(target, prop, receiver);
-        if (typeof fn !== "function") return fn;
+    const wrapped: Record<string, unknown> = { ...(original as Record<string, unknown>) };
 
-        return (...args: unknown[]) => {
-          const start = performance.now();
-          const log = () =>
-            logger.info(`${fullName}.${String(prop)} ${(performance.now() - start).toFixed(2)}ms`);
+    for (const [key, value] of Object.entries(wrapped)) {
+      if (typeof value !== "function") continue;
 
-          try {
-            const res = fn.apply(target, args);
-            return res && typeof res === "object" && "then" in res
-              ? (res as Promise<unknown>).finally(log)
-              : (log(), res);
-          } catch (err) {
-            log();
-            throw err;
-          }
-        };
-      },
-    });
+      wrapped[key] = (...args: unknown[]) => {
+        const start = performance.now();
+        const log = () =>
+          logger.info(`${fullName}.${key} ${(performance.now() - start).toFixed(2)}ms`);
 
-    // Update both fullName and the unambiguous shortName binding
-    raw[fullName] = proxied;
+        try {
+          const res = value.apply(original, args);
+          return res && typeof res === "object" && "then" in res
+            ? (res as Promise<unknown>).finally(log)
+            : (log(), res);
+        } catch (err) {
+          log();
+          throw err;
+        }
+      };
+    }
+
+    // Reassign both fullName and the unambiguous shortName binding in place
+    raw[fullName] = wrapped;
     const shortName = fullName.split("/").pop()!;
     if (raw[shortName] === original) {
-      raw[shortName] = proxied;
+      raw[shortName] = wrapped;
     }
   }
 };
 ```
+
+> [!TIP]
+> **Call-time Dependency Lookup**: Reading `container.userRepo` inside returned method bodies (rather than destructuring and caching the reference at initialization time inside `main`) guarantees callers always hit the latest wrapped instance after aspect reassignment. When combining multiple interceptors, compose them in a single plain `compose` helper rather than scattering ad-hoc overrides.
 
 ## 3. Starter Modules (One-Line Host Ignition, Self-Contained Mesh)
 
@@ -107,16 +112,16 @@ A starter module sits at the leaf of the DAG: it declares upstream dependencies 
 
 ```tsx
 // src/modules/app/mount-root/index.tsx
-import React from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 export const dependencies = ["AppRoot"];
 
 export const main = ({ AppRoot }: ModularContainer) => {
   createRoot(document.getElementById("root")!).render(
-    <React.StrictMode>
+    <StrictMode>
       <AppRoot />
-    </React.StrictMode>,
+    </StrictMode>,
   );
 };
 ```

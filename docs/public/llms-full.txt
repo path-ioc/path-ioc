@@ -15,7 +15,7 @@ Path-IoC avoids inventing a heavy container DSL. The entire framework consists o
 2. **Four module exports**: Each `index.ts(x)` exports a required `main` factory (sync or `async`) and up to three optional fields: `dependencies`, `order`, and `skip`.
 3. **Build-time types + runtime DAG**: `@path-ioc/unplugin` generates the global `ModularContainer` declaration during development and builds; `@path-ioc/core` compiles a static DAG once at startup and populates containers in microseconds.
 
-Everything else—request isolation, connection pool caching, route aggregation, and method-level AOP—uses plain JavaScript closures, array filtering, and native `Proxy` objects without extra framework APIs.
+Everything else—request isolation, connection pool caching, route aggregation, and method-level AOP—uses plain JavaScript closures, array filtering, and higher-order function wrappers without extra framework APIs.
 
 ```ts
 // src/modules/infra/logger/index.ts
@@ -42,7 +42,7 @@ export const main = ({ logger }: ModularContainer) => ({
 2. **Clean build-runtime split**: `@path-ioc/unplugin` scans directories and emits `.d.ts` files; `@path-ioc/core` checks ambiguity, detects cycles via DFS, and sorts topology at runtime without forcing authors to register modules in manual topological order.
 3. **Compile once, zero microtasks on sync paths**: `compileModuleGraph` runs synchronously once on cold start; `instantiateModuleContainer` commits synchronous factories directly on the call stack (zero `Promise` allocation) while resolving same-level async branches concurrently via `Promise.all`.
 4. **Isolate via lightweight containers, reuse via closures**: Client apps run a single container; high-concurrency servers instantiate a fresh container per request (~`7.6 µs` for 50 nodes) and cache shared pools via plain JS closures (see [Server Isolation & Caching](/patterns/server-isolation)).
-5. **Aggregation and AOP in plain JavaScript**: Predicate `dependencies: (names) => names.filter(...)` paired with native `Proxy` implements auto-discovering gateways and method aspects without custom interceptor decorators (see [Aggregators & AOP](/patterns/aggregators-and-aop)).
+5. **Aggregation and AOP in plain JavaScript**: Predicate `dependencies: (names) => names.filter(...)` paired with plain higher-order function wrappers implements auto-discovering gateways and method aspects without custom interceptor decorators (see [Aggregators & AOP](/patterns/aggregators-and-aop)).
 
 ---
 <!-- Source: /guide/quick-start -->
@@ -338,12 +338,10 @@ In multi-app monorepos, `modulesPath` in both `@path-ioc/unplugin` and `@path-io
 import { defineConfig } from "vite";
 import pathIoc from "@path-ioc/unplugin";
 
-const slice = process.env.WEB_MODULES; // e.g. "core,billing"
-
 export default defineConfig({
   plugins: [
     pathIoc.vite({
-      modulesPath: slice ? `src/modules/{${slice}}` : "src/modules",
+      modulesPath: "src/modules/{core,billing}",
     }),
   ],
 });
@@ -547,7 +545,7 @@ export const main = memoizeModule(({ requestContext }: ModularContainer) => {
 # Aggregators & AOP
 
 > [!NOTE]
-> Path-IoC has no custom `@Controller` or `@UseInterceptors` decorators. Passing a filter function to `dependencies` lets you build auto-discovering aggregators, method-level aspects, and self-contained starters using standard `Array.prototype.filter` and `Proxy`.
+> Path-IoC builds zero AOP concepts into its core and defines no custom `@Controller` or `@UseInterceptors` decorators. Passing a filter function to `dependencies` lets you build auto-discovering aggregators, method-level aspects, and self-contained starters using standard `Array.prototype.filter` and plain higher-order function reassignment.
 
 ## 1. Dynamic Aggregators (Routes, Widgets, ORM Schemas)
 
@@ -560,8 +558,9 @@ Adding a new API endpoint, form widget, or ORM entity requires only creating a f
 // src/modules/billing/api/users/get-user/index.ts  (fullName: "/billing/api/users/getUser")
 export const dependencies = ["db"];
 
-export const main = ({ requestContext, db }: ModularContainer) => {
+export const main = (container: ModularContainer) => {
   return async () => {
+    const { requestContext, db } = container;
     const id = requestContext.req.query("id") ?? "";
     return requestContext.json(await db.findUser(id));
   };
@@ -591,9 +590,11 @@ export const main = (container: ModularContainer, names: string[]) => {
 };
 ```
 
-## 2. Non-Invasive AOP Aspects (Native `Proxy` Weaving)
+## 2. Non-Invasive AOP Aspects (Function Wrapping & In-Place Reassignment)
 
-Because modules read collaborators from `container` rather than importing files directly, an aspect module declares target paths in `dependencies`—guaranteeing **all target modules initialize before the aspect runs**. Replacing those container entries with a `Proxy` intercepts downstream calls transparently.
+In a dynamic language like JavaScript/TypeScript, aspect-oriented interception is simply **higher-order function wrapping**—no dynamic proxy black box is required.
+
+Because modules perform call-time **Dependency Lookup** against `container` rather than importing files directly, an aspect module declares target paths in `dependencies`—guaranteeing **all target modules initialize before the aspect runs**. Wrapping methods in plain closures and reassigning the container entries in place intercepts subsequent call-time lookups transparently:
 
 ```ts
 // src/modules/core/aspect/domain-telemetry/index.ts
@@ -609,38 +610,40 @@ export const main = (container: ModularContainer, names: string[]) => {
     const original = raw[fullName];
     if (typeof original !== "object" || original === null) continue;
 
-    const proxied = new Proxy(original, {
-      get(target, prop, receiver) {
-        const fn = Reflect.get(target, prop, receiver);
-        if (typeof fn !== "function") return fn;
+    const wrapped: Record<string, unknown> = { ...(original as Record<string, unknown>) };
 
-        return (...args: unknown[]) => {
-          const start = performance.now();
-          const log = () =>
-            logger.info(`${fullName}.${String(prop)} ${(performance.now() - start).toFixed(2)}ms`);
+    for (const [key, value] of Object.entries(wrapped)) {
+      if (typeof value !== "function") continue;
 
-          try {
-            const res = fn.apply(target, args);
-            return res && typeof res === "object" && "then" in res
-              ? (res as Promise<unknown>).finally(log)
-              : (log(), res);
-          } catch (err) {
-            log();
-            throw err;
-          }
-        };
-      },
-    });
+      wrapped[key] = (...args: unknown[]) => {
+        const start = performance.now();
+        const log = () =>
+          logger.info(`${fullName}.${key} ${(performance.now() - start).toFixed(2)}ms`);
 
-    // Update both fullName and the unambiguous shortName binding
-    raw[fullName] = proxied;
+        try {
+          const res = value.apply(original, args);
+          return res && typeof res === "object" && "then" in res
+            ? (res as Promise<unknown>).finally(log)
+            : (log(), res);
+        } catch (err) {
+          log();
+          throw err;
+        }
+      };
+    }
+
+    // Reassign both fullName and the unambiguous shortName binding in place
+    raw[fullName] = wrapped;
     const shortName = fullName.split("/").pop()!;
     if (raw[shortName] === original) {
-      raw[shortName] = proxied;
+      raw[shortName] = wrapped;
     }
   }
 };
 ```
+
+> [!TIP]
+> **Call-time Dependency Lookup**: Reading `container.userRepo` inside returned method bodies (rather than destructuring and caching the reference at initialization time inside `main`) guarantees callers always hit the latest wrapped instance after aspect reassignment. When combining multiple interceptors, compose them in a single plain `compose` helper rather than scattering ad-hoc overrides.
 
 ## 3. Starter Modules (One-Line Host Ignition, Self-Contained Mesh)
 
@@ -648,16 +651,16 @@ A starter module sits at the leaf of the DAG: it declares upstream dependencies 
 
 ```tsx
 // src/modules/app/mount-root/index.tsx
-import React from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 export const dependencies = ["AppRoot"];
 
 export const main = ({ AppRoot }: ModularContainer) => {
   createRoot(document.getElementById("root")!).render(
-    <React.StrictMode>
+    <StrictMode>
       <AppRoot />
-    </React.StrictMode>,
+    </StrictMode>,
   );
 };
 ```
@@ -665,19 +668,20 @@ export const main = ({ AppRoot }: ModularContainer) => {
 ---
 <!-- Source: /patterns/react-testing-and-pitfalls -->
 
-# React HMR, Testing & Pitfalls
+# React, Testing & Boundaries
 
-## 1. React Component Modules (Client Global Singleton + Vite HMR)
+## 1. React Component Modules (Client Global Singleton & Private `.tsx` for HMR)
 
-In browser SPAs, the bootstrap script attaches the singleton container to `globalThis.modularContainer` and declares the global constant so modules never import a container file:
+In browser SPAs, the bootstrap script attaches the singleton container to `globalThis.modularContainer` and declares the global constant so modules never import a container instance file:
 
 ```ts
 // src/container-launch.ts
 import { initialize } from "@path-ioc/core";
 import { modules } from "virtual:modular-container";
 
-const container = ((globalThis as unknown as { modularContainer: ModularContainer }).modularContainer =
-  {} as ModularContainer);
+const container = ((
+  globalThis as unknown as { modularContainer: ModularContainer }
+).modularContainer = {} as ModularContainer);
 await initialize(modules, container);
 
 declare global {
@@ -685,15 +689,12 @@ declare global {
 }
 ```
 
-Vite's React Fast Refresh requires files to **export named PascalCase component functions** to recognize HMR boundaries. Name the folder in PascalCase (preserving its uppercase `shortName`), export both the named component and `main`, and destructure the global `modularContainer` **inside the component body**:
+Vite's React Fast Refresh requires a component file to **export only React components** to form a self-accepting HMR boundary (`import.meta.hot.accept()`), whereas an IoC entrypoint must export `main`. Name the module folder in PascalCase (preserving an uppercase `shortName` such as `modularContainer.UserProfileCard`) and split the module into a **protocol-only `index.ts`** plus a **private sibling `UserProfileCard.tsx`**:
 
 ```tsx
-// src/modules/components/UserProfileCard/index.tsx
-import React from "react";
-
-// 1. Named export preserves Vite React Fast Refresh HMR boundary
-export const UserProfileCard: React.FC<{ userId: string }> = ({ userId }) => {
-  // 2. Destructure the client global singleton modularContainer inside the component body
+// src/modules/components/UserProfileCard/UserProfileCard.tsx
+export default function UserProfileCard({ userId }: { userId: string }) {
+  // Render-time lookup: the full graph is already initialized before the root tree mounts
   const { UserAvatar, i18n } = modularContainer;
 
   return (
@@ -702,16 +703,25 @@ export const UserProfileCard: React.FC<{ userId: string }> = ({ userId }) => {
       <span>{i18n.t("user.profile")}</span>
     </section>
   );
-};
-
-// 3. Export main so Path-IoC mounts modularContainer.UserProfileCard
-export const main = () => UserProfileCard;
-export const dependencies = ["UserAvatar", "i18n"];
+}
 ```
+
+```ts
+// src/modules/components/UserProfileCard/index.ts
+import UserProfileCard from "./UserProfileCard";
+
+// Export only Path-IoC protocol fields; use lazy(() => import("./UserProfileCard")) for code-splitting
+export const main = () => UserProfileCard;
+```
+
+> [!NOTE]
+> **Why this two-file split preserves both black-box encapsulation and Vite HMR**:
+> 1. **Stateful Fast Refresh without bubbling**: Because `UserProfileCard.tsx` exports only a named/default React component function, `@vitejs/plugin-react` self-accepts HMR updates right inside `UserProfileCard.tsx` (never bubbling up to `index.ts` or `virtual:modular-container`) and swaps the live Fiber implementation in place via `react-refresh` while preserving `useState` state. Avoid exporting non-component runtime values from `UserProfileCard.tsx`, and never re-export the component from `index.ts`.
+> 2. **Render-time collaborators do not belong in `dependencies`**: `index.ts`'s `main` simply returns the component reference without invoking `UserAvatar` or `i18n` during initialization. Omitting render-time collaborators from `dependencies` keeps the startup DAG minimal and naturally permits mutually referencing UI components (such as modals or recursive trees) without triggering artificial cycle errors. Only modules accessed *while `main()` itself executes* (for example, calling `i18n.merge(...)` during bootstrap or wrapping a dynamic import with a `withLazy` helper) belong in `dependencies`.
 
 ## 2. Unit & Integration Testing
 
-Because modules are plain factory functions, no special test container API is needed:
+Because modules are plain factory functions, no dedicated test container API is needed:
 
 - **Direct `main` unit tests**: Test files (outside the module mesh) import `main` and pass a plain object literal with mock properties—zero bundler or container setup:
   ```ts
@@ -728,18 +738,22 @@ Because modules are plain factory functions, no special test container API is ne
     expect((await service.place("pro")).id).toBe("1");
   });
   ```
-- **Topological integration tests**: In Vitest (configured with `pathIoc.vite()`), import `modules` from `virtual:modular-container`, replace specific infrastructure entries via `modules.map(...)`, and run `compileModuleGraph` + `instantiateModuleContainer` to verify real domain wiring and AOP aspects together.
+- **Topological integration tests**: In Vitest (configured with `pathIoc.vite()`), import `modules` from `virtual:modular-container`, replace specific infrastructure entries via `modules.map(...)`, and run `compileModuleGraph` + `instantiateModuleContainer` to verify real domain wiring and aspect wrappers together.
 
-## 3. Eight Pitfalls to Avoid
+## 3. Core Timing Rules & Architectural Boundaries
 
-1. **Never leak business logic into the host entrypoint (treating the container as an external Service Locator)**: Do not write `const c = await createModularContainer(); c.orderService.create(...)` in `src/main.ts`. Place startup orchestration inside a starter module (`src/modules/app/bootstrap/index.ts`) so `src/main.ts` remains a pure one-line ignition boundary.
-2. **Never `import` values or types out of IoC modules**: IoC modules are black-box units. Cross-module imports bypass `Proxy` aspects and pull excluded folders into `{slice}` builds; shared host types (such as `AppEnv`) belong in ambient `.d.ts` files rather than being exported from `./modules/request-context` into `src/index.ts`.
-3. **Never use deep `../../` relative imports inside IoC modules to reach host utilities**: Writing `../../../utils/xxx` locks a module to a fixed directory depth, breaking location transparency when reorganizing folders. Reference host-level helpers via a root path alias (such as `@/memoize-module`) or globals (private `./helper.ts` files inside the *same* module folder are fine).
-4. **Never destructure `modularContainer` at file top level**: `import.meta.glob(..., { eager: true })` evaluates module files before `initialize()` runs, yielding `undefined`. Destructure inside `main` or inside React components/Hooks.
-5. **Avoid `fullName` in business `dependencies`, and prefer `includes` over `startsWith` in dynamic filters**: Business modules should depend on `shortName` (`"dbPool"`); aggregators and aspects should match segments with `name.includes("/api/")` rather than `startsWith("/api/")` so multi-business hierarchies (`/billing/api/...`) continue working without changes.
-6. **Never capture per-request data inside `memoizeModule`**: Process-level closures are shared across requests; never read or store `req.header("Authorization")` or user session state inside them.
-7. **Do not hide missing dependencies behind null checks**: Avoid `{UserAvatar && <UserAvatar />}`; declare `"UserAvatar"` in `dependencies` so misconfigured slices fail fast at startup.
-8. **Never omit the `main` function export**: Every module folder—including side-effect starters and `export const skip = true` placeholders—must export `export const main = () => ...`.
+Path-IoC's constraints fall cleanly into two distinct categories: **initialization timing rules** (violating them causes immediate runtime errors) and **architectural boundaries** (violating them still runs, but causes structural decay over time).
+
+### Initialization Timing Rules
+
+1. **Never read `modularContainer` at module file top level**: Bundler module collection evaluates files before `initialize()` runs, so top-level reads always see `undefined`. Access `container` only inside `main` or inside the functions and components it returns.
+2. **Separate initialization-time `dependencies` from call-time lookups**: Declare `dependencies` strictly for collaborators read *during `main()` execution*. Collaborators looked up on `container` later inside returned methods or React component renders are call-time lookups—do not list them in `dependencies`, where they add unnecessary edges and false circular dependencies.
+
+### Architectural Boundaries (Preventing Decay)
+
+1. **Keep module entrypoints strictly black-boxed (no extra `export`s, no cross-module `import`s)**: Every `index.ts(x)` may export only the four protocol fields (`main`, `dependencies`, `order`, `skip`)—never export components, helpers, or domain types, and never `import` from another IoC module's files (direct imports bypass container aspect overrides and break `{slice}` build isolation; shared host environment types belong in ambient `.d.ts` files).
+2. **Keep the host entrypoint to one-line ignition—never use the container as an external Service Locator**: Avoid writing `const c = await createModularContainer(); c.orderService.create(...)` in `src/main.ts`. Move startup orchestration into a leaf Starter module inside the mesh so the host entrypoint stays decoupled from domain logic.
+3. **Use `shortName` for business dependencies and `includes` for architectural scans**: Business modules depend on location-transparent `shortName` keys (e.g. `"dbPool"`) so moving directories breaks zero consumers; aggregators and aspects filter `fullName` lists with `name.includes("/api/")` rather than `startsWith("/api/")` to remain compatible across multi-business folder slices (`/billing/api/...`).
 
 ---
 <!-- Source: /api/core -->
@@ -1287,4 +1301,4 @@ Because modules depend only on contract names on `ModularContainer`, swapping im
 
 ## 5. True AOP and Aggregation via First-Class Language Primitives
 
-In a language with lexical closures and native `Proxy` objects, aspect-oriented programming needs no framework-specific interceptor decorators. A predicate `dependencies: (names) => names.filter(...)` captures any path prefix—routes, ORM schemas, or domain services—letting plain higher-order functions and `Proxy` wrappers weave cross-cutting behavior non-invasively across every layer.
+In a language with first-class functions and lexical closures, aspect-oriented programming needs no framework-specific interceptor decorators or dynamic proxy black boxes. A predicate `dependencies: (names) => names.filter(...)` captures any path segment—routes, ORM schemas, or domain services—letting plain higher-order function wrappers and in-place reassignment weave cross-cutting behavior non-invasively across every layer.

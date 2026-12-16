@@ -36,4 +36,4 @@ Because modules depend only on contract names on `ModularContainer`, swapping im
 
 ## 5. True AOP and Aggregation via First-Class Language Primitives
 
-In a language with lexical closures and native `Proxy` objects, aspect-oriented programming needs no framework-specific interceptor decorators. A predicate `dependencies: (names) => names.filter(...)` captures any path prefix—routes, ORM schemas, or domain services—letting plain higher-order functions and `Proxy` wrappers weave cross-cutting behavior non-invasively across every layer.
+In a language with first-class functions and lexical closures, aspect-oriented programming needs no framework-specific interceptor decorators or dynamic proxy black boxes. A predicate `dependencies: (names) => names.filter(...)` captures any path segment—routes, ORM schemas, or domain services—letting plain higher-order function wrappers and in-place reassignment weave cross-cutting behavior non-invasively across every layer.
