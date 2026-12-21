@@ -3,7 +3,13 @@
   "changelog": "@changesets/cli/changelog",
   "commit": false,
   "fixed": [
-    ["@path-ioc/core", "@path-ioc/unplugin", "@path-ioc/pack", "@path-ioc/container"]
+    [
+      "@path-ioc/core",
+      "@path-ioc/unplugin",
+      "@path-ioc/pack",
+      "@path-ioc/toolkit",
+      "@path-ioc/container"
+    ]
   ],
   "linked": [],
   "access": "public",

@@ -8,6 +8,7 @@ export default defineConfig({
       "@path-ioc/container": path.resolve(__dirname, "./packages/container/src/index.ts"),
       "@path-ioc/unplugin": path.resolve(__dirname, "./packages/unplugin/src/index.ts"),
       "@path-ioc/pack": path.resolve(__dirname, "./packages/pack/src/index.ts"),
+      "@path-ioc/toolkit": path.resolve(__dirname, "./packages/toolkit/src/index.ts"),
     },
   },
   test: {
