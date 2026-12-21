@@ -1,54 +1,179 @@
 :root {
-  --vp-c-brand-1: #e05300;
-  --vp-c-brand-2: #fc6401;
-  --vp-c-brand-3: #fb544a;
-  --vp-c-brand-soft: rgba(252, 100, 1, 0.12);
+  --vp-c-brand-1: #bf3f00;
+  --vp-c-brand-2: #d94a00;
+  --vp-c-brand-3: #e8550c;
+  --vp-c-brand-soft: rgba(191, 63, 0, 0.1);
+  --pi-btn-bg: #bf3f00;
+  --pi-btn-bg-hover: #a63600;
+  --pi-surface-tint: rgba(191, 63, 0, 0.045);
 
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(135deg, #e05300 0%, #fc6401 55%, #fab602 100%);
-  --vp-home-hero-image-filter: drop-shadow(0 0 36px rgba(252, 100, 1, 0.28));
+  --vp-home-hero-name-color: #bf3f00;
+  --vp-home-hero-name-background: none;
+  --vp-home-hero-image-filter: drop-shadow(0 16px 28px rgba(191, 63, 0, 0.18));
 }
 
 .dark {
-  --vp-c-brand-1: #fc6401;
-  --vp-c-brand-2: #fb544a;
+  --vp-c-brand-1: #ff7a2e;
+  --vp-c-brand-2: #fc6401;
   --vp-c-brand-3: #fab602;
-  --vp-c-brand-soft: rgba(252, 100, 1, 0.16);
+  --vp-c-brand-soft: rgba(255, 122, 46, 0.14);
+  --pi-btn-bg: #c24100;
+  --pi-btn-bg-hover: #d94b04;
+  --pi-surface-tint: rgba(255, 122, 46, 0.06);
 
   --vp-c-bg: #080a0f;
   --vp-c-bg-soft: #0f1420;
   --vp-c-bg-alt: #141b2b;
   --vp-c-border: #1e2738;
 
-  --vp-home-hero-name-background: linear-gradient(135deg, #ffffff 15%, #fc6401 65%, #fab602 100%);
-  --vp-home-hero-image-filter: drop-shadow(0 0 42px rgba(252, 100, 1, 0.34));
+  --vp-home-hero-name-color: #ff7a2e;
+  --vp-home-hero-name-background: none;
+  --vp-home-hero-image-filter: drop-shadow(0 18px 34px rgba(252, 100, 1, 0.24));
 }
 
-/* InferDI-style clean engineering homepage sections */
-.pi-home-install {
-  margin: 0 auto 2.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-}
-
-.pi-install-cmd {
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.88rem;
-  padding: 0.65rem 1rem;
-  border-radius: 8px;
-  background: var(--vp-c-bg-soft);
-  border: 1px solid var(--vp-c-border);
+/* Browser surfaces */
+::selection {
+  background-color: rgba(252, 100, 1, 0.22);
   color: var(--vp-c-text-1);
 }
 
-.pi-metrics-section {
-  margin: 2.5rem 0 3.5rem;
-  padding: 2rem;
-  border-radius: 12px;
+.VPHero .heading .text {
+  text-wrap: balance;
+}
+
+.VPHome a:focus-visible,
+.VPHome button:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+/* 1. Hero inline install command bar (under hero CTA buttons) */
+.pi-hero-install-wrap {
+  margin-block-start: 1.15rem;
+  display: flex;
+  justify-content: center;
+}
+
+@media (min-width: 960px) {
+  .pi-hero-install-wrap {
+    justify-content: flex-start;
+  }
+}
+
+.pi-hero-install {
+  display: inline-flex;
+  align-items: safe center;
+  gap: 0.55rem;
+  max-inline-size: 100%;
+  padding-block: 0.42rem;
+  padding-inline: 0.85rem 0.45rem;
+  border-radius: 9px;
   background: var(--vp-c-bg-soft);
   border: 1px solid var(--vp-c-border);
+  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pi-hero-install:hover,
+.pi-hero-install:focus-within {
+  border-color: var(--vp-c-brand-1);
+}
+
+.pi-hero-install-prompt {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.pi-hero-install-code {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.81rem;
+  color: var(--vp-c-text-1);
+  white-space: nowrap;
+  overflow-x: auto;
+  min-inline-size: 0;
+  scrollbar-width: none;
+}
+
+.pi-hero-install-code::-webkit-scrollbar {
+  display: none;
+}
+
+.pi-hero-copy-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pi-hero-copy-btn {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  padding: 0.3rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.pi-hero-copy-btn:hover {
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+}
+
+.pi-hero-copy-btn[data-copied] {
+  color: var(--vp-c-brand-1);
+}
+
+.pi-icon-svg {
+  display: block;
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.pi-hero-copy-tip {
+  position: absolute;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-end: 0;
+  padding: 0.2rem 0.5rem;
+  border-radius: 5px;
+  background: var(--vp-c-text-1);
+  color: var(--vp-c-bg);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px);
+  transition:
+    opacity 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pi-hero-copy-tip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pi-hero-copy-tip {
+    transform: none;
+    transition: opacity 0.12s linear;
+  }
+}
+
+/* 2. Performance & hairlined KPI strip (no nested card-in-card) */
+.pi-metrics-section {
+  margin-block: 3rem 4rem;
 }
 
 .pi-metrics-header {
@@ -56,151 +181,455 @@
   justify-content: space-between;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-bottom: 1.5rem;
+  gap: 0.75rem 1.5rem;
+  margin-block-end: 1.35rem;
 }
 
 .pi-metrics-header h2 {
   margin: 0 !important;
   padding: 0 !important;
   border: none !important;
-  font-size: 1.35rem !important;
+  font-size: 1.5rem !important;
   font-weight: 700 !important;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .pi-metrics-header p {
-  margin: 0.35rem 0 0 !important;
-  font-size: 0.92rem;
+  margin: 0.4rem 0 0 !important;
+  font-size: 0.94rem;
+  line-height: 1.6;
   color: var(--vp-c-text-2);
+  max-inline-size: 68ch;
 }
 
 .pi-metrics-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--vp-c-brand-1);
   text-decoration: none;
+  text-underline-offset: 0.24em;
+  flex-shrink: 0;
 }
 
 .pi-metrics-link:hover {
   text-decoration: underline;
 }
 
-.pi-metrics-grid {
+.pi-metrics-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1px;
+  border-radius: 12px;
+  overflow: clip;
+  border: 1px solid var(--vp-c-border);
+  background: var(--vp-c-border);
 }
 
-.pi-metric-card {
-  padding: 1.25rem 1.4rem;
-  border-radius: 10px;
-  background: var(--vp-c-bg);
-  border: 1px solid var(--vp-c-border);
+.pi-metric-cell {
+  padding: 1.4rem 1.55rem;
+  background: var(--vp-c-bg-soft);
 }
 
 .pi-metric-value {
   font-family: var(--vp-font-family-mono);
-  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 2.05rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--vp-c-text-1);
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .pi-metric-unit {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 600;
   color: var(--vp-c-brand-1);
-  margin-left: 0.2rem;
+  margin-inline-start: 0.22rem;
 }
 
 .pi-metric-label {
-  margin-top: 0.45rem;
-  font-size: 0.88rem;
-  font-weight: 600;
+  margin-block-start: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 700;
   color: var(--vp-c-text-1);
 }
 
 .pi-metric-note {
-  margin-top: 0.25rem;
-  font-size: 0.8rem;
+  margin-block-start: 0.28rem;
+  font-size: 0.82rem;
   color: var(--vp-c-text-2);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
+/* 3. Content sections */
 .pi-section {
-  margin: 3.5rem 0;
+  margin-block: 4.25rem;
 }
 
 .pi-section h2 {
-  margin: 0 0 0.5rem !important;
+  margin-block: 0 0.55rem !important;
   padding: 0 !important;
   border: none !important;
   font-size: 1.55rem !important;
   font-weight: 700 !important;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .pi-section-lead {
-  margin: 0 0 1.25rem !important;
+  margin-block: 0 1.4rem !important;
   color: var(--vp-c-text-2);
-  font-size: 0.98rem;
-  line-height: 1.65;
-  max-width: 760px;
+  font-size: 0.97rem;
+  line-height: 1.68;
+  max-inline-size: 70ch;
 }
 
+/* 4. Directory-as-Contract split workbench (file tree + tabbed code group + LSP type strip) */
+.pi-workbench {
+  display: grid;
+  grid-template-columns: 1fr;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 12px;
+  overflow: clip;
+  background: var(--vp-c-bg-soft);
+}
+
+@media (min-width: 900px) {
+  .pi-workbench {
+    grid-template-columns: 308px minmax(0, 1fr);
+  }
+}
+
+.pi-filetree {
+  padding: 1.15rem 1.2rem;
+  border-block-end: 1px solid var(--vp-c-border);
+  background: var(--vp-c-bg-soft);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+@media (min-width: 900px) {
+  .pi-filetree {
+    border-block-end: none;
+    border-inline-end: 1px solid var(--vp-c-border);
+  }
+}
+
+.pi-filetree-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--vp-c-text-2);
+  letter-spacing: 0.02em;
+  margin-block-end: 0.65rem;
+}
+
+.pi-tree-list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.77rem;
+  line-height: 1.8;
+}
+
+.pi-tree-list li {
+  margin: 0 !important;
+  padding: 0.1rem 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
+}
+
+.pi-tree-dir {
+  color: var(--vp-c-text-1);
+  font-weight: 600;
+}
+
+.pi-tree-sub {
+  padding-inline-start: 0.8rem !important;
+}
+
+.pi-tree-key {
+  font-size: 0.72rem;
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.pi-filetree-dts {
+  padding-block-start: 0.8rem;
+  border-block-start: 1px dashed var(--vp-c-border);
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.74rem;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+
+.pi-filetree-dts strong {
+  display: block;
+  color: var(--vp-c-text-1);
+  font-weight: 600;
+  margin-block-end: 0.15rem;
+}
+
+.pi-codepane {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vp-c-bg-alt);
+}
+
+.pi-codepane .vp-code-group {
+  margin: 0 !important;
+  flex: 1;
+}
+
+.pi-codepane .vp-code-group .tabs {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  background: var(--vp-c-bg-soft);
+  border-block-end: 1px solid var(--vp-c-border);
+}
+
+.pi-codepane .vp-code-group div[class*="language-"] {
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+
+.pi-type-callout {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+  padding: 0.7rem 1.15rem;
+  border-block-start: 1px solid var(--vp-c-border);
+  background: var(--vp-c-bg-soft);
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.pi-type-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  flex-shrink: 0;
+}
+
+.pi-type-sig {
+  color: var(--vp-c-text-1);
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+.pi-type-note {
+  color: var(--vp-c-text-2);
+  font-family: var(--vp-font-family-base);
+  font-size: 0.78rem;
+  margin-inline-start: auto;
+}
+
+/* 5. Clickable deep-link feature & ecosystem grids */
 .pi-traits-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 1rem;
-  margin-top: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 0.9rem;
+  margin-block-start: 1.25rem;
 }
 
-.pi-trait-item {
-  padding: 1.1rem 1.25rem;
+.pi-link-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.15rem 1.25rem;
   border-radius: 10px;
   background: var(--vp-c-bg-soft);
   border: 1px solid var(--vp-c-border);
+  text-decoration: none !important;
+  color: inherit !important;
+  transition:
+    border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pi-link-tile::after {
+  display: none !important;
+}
+
+.pi-link-tile:hover {
+  border-color: var(--vp-c-brand-1);
+  box-shadow: 0 10px 24px -14px rgba(15, 20, 32, 0.22);
+}
+
+.pi-tile-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-block-end: 0.4rem;
 }
 
 .pi-trait-title {
-  font-size: 0.92rem;
+  font-size: 0.93rem;
   font-weight: 700;
   color: var(--vp-c-text-1);
-  margin-bottom: 0.35rem;
+  line-height: 1.35;
+}
+
+.pi-tile-arrow {
+  display: block;
+  inline-size: 15px;
+  block-size: 15px;
+  flex-shrink: 0;
+  color: var(--vp-c-text-3);
+  margin-block-start: 0.1rem;
+  transition:
+    color 0.18s ease,
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pi-link-tile:hover .pi-tile-arrow,
+.pi-link-tile:focus-visible .pi-tile-arrow {
+  color: var(--vp-c-brand-1);
+  transform: translate(2px, -2px);
 }
 
 .pi-trait-desc {
   font-size: 0.85rem;
   color: var(--vp-c-text-2);
-  line-height: 1.55;
-  margin: 0;
+  line-height: 1.56;
+  margin: 0 !important;
 }
 
-.pi-cta-box {
-  margin: 3.5rem 0 2rem;
-  padding: 1.75rem 2rem;
-  border-radius: 12px;
+/* 6. Bundler support strip & runtime integration grid */
+.pi-bundler-bar {
+  display: flex;
+  align-items: safe center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.25rem;
+  padding: 0.95rem 1.25rem;
+  margin-block-end: 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--vp-c-border);
   background: var(--vp-c-bg-soft);
+  text-decoration: none !important;
+  color: inherit !important;
+  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pi-bundler-bar::after {
+  display: none !important;
+}
+
+.pi-bundler-bar:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.pi-bundler-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.55rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--vp-c-text-1);
+}
+
+.pi-bundler-label code {
+  font-size: 0.8rem;
+  color: var(--vp-c-brand-1);
+  white-space: nowrap;
+}
+
+.pi-bundler-pills {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.pi-bundler-pill {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.24rem 0.62rem;
+  border-radius: 6px;
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-border);
+  color: var(--vp-c-text-1);
+}
+
+.pi-eco-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.9rem;
+}
+
+.pi-eco-head-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-inline-size: 0;
+}
+
+.pi-eco-icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 7px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  flex-shrink: 0;
+}
+
+.pi-eco-icon svg {
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* 7. Bottom CTA banner */
+.pi-cta-box {
+  margin-block: 4.25rem 2rem;
+  padding: 1.85rem 2.1rem;
+  border-radius: 12px;
+  background: var(--pi-surface-tint);
   border: 1px solid var(--vp-c-border);
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: safe center;
   flex-wrap: wrap;
   gap: 1.25rem;
 }
 
 .pi-cta-box h3 {
-  margin: 0 0 0.3rem !important;
-  font-size: 1.2rem !important;
+  margin-block: 0 0.35rem !important;
+  font-size: 1.22rem !important;
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .pi-cta-box p {
   margin: 0 !important;
   font-size: 0.92rem;
   color: var(--vp-c-text-2);
+  max-inline-size: 60ch;
 }
 
 .pi-cta-links {
@@ -213,21 +642,28 @@
 .pi-btn-secondary {
   display: inline-flex;
   align-items: center;
-  padding: 0.55rem 1.15rem;
+  padding: 0.58rem 1.18rem;
   border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 600;
   text-decoration: none !important;
-  transition: opacity 0.15s ease, border-color 0.15s ease;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.pi-btn-primary::after,
+.pi-btn-secondary::after {
+  display: none !important;
 }
 
 .pi-btn-primary {
-  background: var(--vp-c-brand-1);
-  color: #fff !important;
+  background: var(--pi-btn-bg);
+  color: #ffffff !important;
 }
 
 .pi-btn-primary:hover {
-  opacity: 0.9;
+  background: var(--pi-btn-bg-hover);
 }
 
 .pi-btn-secondary {
