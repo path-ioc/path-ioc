@@ -438,7 +438,7 @@ export const main = ({ requestContext }: ModularContainer) => {
 
 # Batch Dependencies & AOP
 
-Path-IoC defines no custom route or interceptor decorators. Passing a filter function to `dependencies`—paired with `Array.prototype.filter` and plain function wrappers—handles automatic discovery, method AOP, and startup side effects.
+Path-IoC defines no custom route or interceptor decorators. Passing a filter function to `dependencies`—paired with `Array.prototype.filter` and plain function wrappers—handles automatic discovery and method AOP.
 
 ## 1. Match Paths in Batches (Automatic Route Discovery)
 
@@ -511,29 +511,14 @@ export const main = (container: Record<string, any>, names: string[]) => {
 > [!TIP]
 > Read `container.userRepo` inside returned method bodies (rather than destructuring and caching it at the top of `main`) so runtime calls always hit the wrapped instance.
 
-## 3. Side-Effect IoC Modules Without Return Values
-
-Container initialization runs `main` on every non-`skip` IoC module in dependency order. Startup actions that return no value—mounting a React root, starting a queue consumer, or registering cron jobs—can live in ordinary IoC modules, keeping `src/main.ts` down to `await createModularContainer()`:
-
-```tsx
-// src/modules/app/mount-root/index.tsx
-import { createRoot } from "react-dom/client";
-
-export const dependencies = ["AppRoot"];
-
-export const main = ({ AppRoot }: ModularContainer) => {
-  createRoot(document.getElementById("root")!).render(<AppRoot />);
-};
-```
-
 ---
 <!-- Source: /patterns/react-testing-and-pitfalls -->
 
 # React, Testing & Boundaries
 
-## 1. React Components (Preserving Vite HMR)
+## 1. React Components & Root Mounting
 
-Browser SPAs typically attach a singleton container to global `modularContainer`:
+Browser SPAs typically attach a singleton container to global `modularContainer` in the build entry:
 
 ```ts
 // src/main.ts
@@ -547,6 +532,8 @@ declare global {
 globalThis.modularContainer = {} as ModularContainer;
 await initialize(modules, globalThis.modularContainer);
 ```
+
+### Split Component Files to Preserve Vite HMR
 
 Vite's React Fast Refresh requires `.tsx` files to **export only React components** to preserve state across hot updates, while an IoC module's `index.ts` must export `main`. Name the folder in PascalCase and split it into **`index.ts` (IoC protocol entry)** and **`UserCard.tsx` (private ES module)**:
 
@@ -570,6 +557,23 @@ export default function UserCard({ userId }: { userId: string }) {
 import UserCard from "./UserCard";
 
 export const main = () => UserCard;
+```
+
+### Mount the Root Component After All Modules Settle
+
+Because render-time collaborators and AOP wrappers are not listed in component `dependencies`, the root mounting IoC module depends on **all IoC modules except itself** so `createRoot` runs only after every async module and AOP wrapper has finished:
+
+```tsx
+// src/modules/app/start-app/index.tsx
+import { createRoot } from "react-dom/client";
+
+export const dependencies = (names: string[]) =>
+  names.filter((name) => !name.endsWith("/startApp"));
+
+export const main = () => {
+  const { App } = modularContainer;
+  createRoot(document.getElementById("root")!).render(<App />);
+};
 ```
 
 ## 2. Unit Testing

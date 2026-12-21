@@ -5,7 +5,7 @@ description: Filter module paths with Array.filter for automatic route discovery
 
 # Batch Dependencies & AOP
 
-Path-IoC defines no custom route or interceptor decorators. Passing a filter function to `dependencies`—paired with `Array.prototype.filter` and plain function wrappers—handles automatic discovery, method AOP, and startup side effects.
+Path-IoC defines no custom route or interceptor decorators. Passing a filter function to `dependencies`—paired with `Array.prototype.filter` and plain function wrappers—handles automatic discovery and method AOP.
 
 ## 1. Match Paths in Batches (Automatic Route Discovery)
 
@@ -77,18 +77,3 @@ export const main = (container: Record<string, any>, names: string[]) => {
 
 > [!TIP]
 > Read `container.userRepo` inside returned method bodies (rather than destructuring and caching it at the top of `main`) so runtime calls always hit the wrapped instance.
-
-## 3. Side-Effect IoC Modules Without Return Values
-
-Container initialization runs `main` on every non-`skip` IoC module in dependency order. Startup actions that return no value—mounting a React root, starting a queue consumer, or registering cron jobs—can live in ordinary IoC modules, keeping `src/main.ts` down to `await createModularContainer()`:
-
-```tsx
-// src/modules/app/mount-root/index.tsx
-import { createRoot } from "react-dom/client";
-
-export const dependencies = ["AppRoot"];
-
-export const main = ({ AppRoot }: ModularContainer) => {
-  createRoot(document.getElementById("root")!).render(<AppRoot />);
-};
-```

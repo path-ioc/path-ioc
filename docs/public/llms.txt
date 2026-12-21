@@ -20,8 +20,8 @@
 
 ## Patterns
 - [Server Isolation & Caching](https://path-ioc.dev/patterns/server-isolation): Per-request containers with `skip: true` initial context on Hono / Workers, plus ES module variable caching for connection pools.
-- [Batch Dependencies & AOP](https://path-ioc.dev/patterns/aggregators-and-aop): Filter functions in `dependencies(names)` with `Array.prototype.filter`, higher-order function wrapping, and side-effect IoC modules.
-- [React, Testing & Boundaries](https://path-ioc.dev/patterns/react-testing-and-pitfalls): Splitting IoC module `index.ts` and private `.tsx` ES modules for Vite HMR, plain-function unit testing, and core boundaries.
+- [Batch Dependencies & AOP](https://path-ioc.dev/patterns/aggregators-and-aop): Filter functions in `dependencies(names)` with `Array.prototype.filter` and higher-order function wrapping for method AOP.
+- [React, Testing & Boundaries](https://path-ioc.dev/patterns/react-testing-and-pitfalls): Splitting IoC module `index.ts` and private `.tsx` ES modules for Vite HMR, root mounting after all modules settle, plain-function unit testing, and core boundaries.
 
 ## API & Reference
 - [@path-ioc/core API](https://path-ioc.dev/api/core)

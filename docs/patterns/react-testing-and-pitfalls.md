@@ -1,13 +1,13 @@
 ---
 title: React, Testing & Boundaries
-description: Splitting React IoC modules and private ES modules for Vite HMR, plain-function unit testing, and key architectural boundaries.
+description: Splitting React IoC modules and private ES modules for Vite HMR, mounting the root component after all modules settle, plain-function unit testing, and core boundaries.
 ---
 
 # React, Testing & Boundaries
 
-## 1. React Components (Preserving Vite HMR)
+## 1. React Components & Root Mounting
 
-Browser SPAs typically attach a singleton container to global `modularContainer`:
+Browser SPAs typically attach a singleton container to global `modularContainer` in the build entry:
 
 ```ts
 // src/main.ts
@@ -21,6 +21,8 @@ declare global {
 globalThis.modularContainer = {} as ModularContainer;
 await initialize(modules, globalThis.modularContainer);
 ```
+
+### Split Component Files to Preserve Vite HMR
 
 Vite's React Fast Refresh requires `.tsx` files to **export only React components** to preserve state across hot updates, while an IoC module's `index.ts` must export `main`. Name the folder in PascalCase and split it into **`index.ts` (IoC protocol entry)** and **`UserCard.tsx` (private ES module)**:
 
@@ -44,6 +46,23 @@ export default function UserCard({ userId }: { userId: string }) {
 import UserCard from "./UserCard";
 
 export const main = () => UserCard;
+```
+
+### Mount the Root Component After All Modules Settle
+
+Because render-time collaborators and AOP wrappers are not listed in component `dependencies`, the root mounting IoC module depends on **all IoC modules except itself** so `createRoot` runs only after every async module and AOP wrapper has finished:
+
+```tsx
+// src/modules/app/start-app/index.tsx
+import { createRoot } from "react-dom/client";
+
+export const dependencies = (names: string[]) =>
+  names.filter((name) => !name.endsWith("/startApp"));
+
+export const main = () => {
+  const { App } = modularContainer;
+  createRoot(document.getElementById("root")!).render(<App />);
+};
 ```
 
 ## 2. Unit Testing
