@@ -1,5 +1,13 @@
 # @path-ioc/container
 
+## 1.0.1
+
+### Patch Changes
+
+- Unify container parameter types across packages (`Record<string, unknown> | Partial<ModularContainer>` on `createModularContainer` and `ContainerTarget<T>` on `instantiateModuleContainer` / `initialize`) to accept partial initial contexts and typed container interfaces without manual casts while rejecting arrays and primitives; include virtual type reference in empty projects; refresh package READMEs and documentation terminology.
+- Updated dependencies
+  - @path-ioc/core@1.0.1
+
 ## 1.0.0
 
 ### Major Changes

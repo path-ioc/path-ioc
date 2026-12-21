@@ -1,6 +1,6 @@
 {
   "name": "@path-ioc/pack",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Standalone IoC module package bundler & obfuscator for Path-IoC",
   "keywords": [
     "ioc",
