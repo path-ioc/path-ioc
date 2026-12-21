@@ -1,127 +1,94 @@
 ---
-title: 动态聚合与 AOP 切面
-description: 使用原生 Array.filter 与 includes 匹配路径片段，配合普通函数包装与原地重新赋值实现跨业务分层兼容的自动聚合与零侵入切面。
+title: 批量依赖与 AOP
+description: 用 Array.filter 按路径片段批量声明依赖，并用普通高阶函数包装实现方法切面。
 ---
 
-# 动态聚合与 AOP 切面
+# 批量依赖与 AOP
 
-> [!NOTE]
-> Path-IoC 内核不内置任何 AOP 概念，也不提供私有的 `@Controller` 路由装饰器或 `@UseInterceptors` 切面注解。利用 `dependencies` 支持传入过滤函数这一项核心机制，配合标准 JavaScript `Array.prototype.filter` 与普通高阶函数重新赋值即可实现动态聚合、全局切面与自闭环启动器。
+Path-IoC 不内置路由装饰器或拦截器注解。`dependencies` 支持传入过滤函数——配合原生 `Array.prototype.filter` 与普通函数包装即可实现自动收集、AOP 切面与启动副作用执行。
 
-## 1. 动态聚合器（自动收集路由、控件或 ORM 实体）
+## 1. 按路径批量收集（如自动注册路由）
 
-当新增接口、动态表单字段或数据库实体时，只需在约定目录下新建模块，聚合器即可通过路径片段自动发现并确立拓扑依赖，无需手动维护注册表。
-
-> [!TIP]
-> **优先使用 `includes("/api/")` 而非 `startsWith("/api/")`**：在多业务切片架构（如 `src/modules/{core,billing}/...`）中，模块的 `fullName` 会带有顶层业务目录前缀（例如 `/billing/api/users/getUser`）。使用 `includes("/api/")` 能同时兼容单业务扁平目录与多业务分层目录。
+新增接口时只需在约定目录下新建 IoC 模块，路由分发模块通过 `includes("/api/")` 自动发现所有接口并建立依赖：
 
 ```ts
-// src/modules/billing/api/users/get-user/index.ts  (fullName: "/billing/api/users/getUser")
+// src/modules/billing/api/get-user/index.ts
 export const dependencies = ["db"];
 
-export const main = (container: ModularContainer) => {
-  return async () => {
-    const { requestContext, db } = container;
-    const id = requestContext.req.query("id") ?? "";
-    return requestContext.json(await db.findUser(id));
-  };
+export const main = (container: ModularContainer) => async () => {
+  const id = container.requestContext.req.query("id") ?? "";
+  return container.requestContext.json(await container.db.findUser(id));
 };
 ```
 
 ```ts
-// src/modules/core/gateway/api-dispatcher/index.ts
-export const dependencies = (names: string[]) =>
-  names.filter((n) => n.includes("/api/"));
+// src/modules/gateway/http-router/index.ts
+export const dependencies = (names: string[]) => names.filter((n) => n.includes("/api/"));
 
-export const main = (container: ModularContainer, names: string[]) => {
-  const routeMap = new Map(
-    names
-      .filter((n) => n.includes("/api/"))
-      .map((fullName) => [fullName.replace(/^.*?(?=\/api\/)/, ""), fullName]),
-  );
+export const main = async (container: Record<string, any>, names: string[]) => {
+  const { requestContext } = container as ModularContainer;
+  const matched = names.find((n) => n.endsWith(`/api${requestContext.req.path}`));
 
-  return async () => {
-    const targetKey = routeMap.get(container.requestContext.req.path);
-    if (!targetKey) {
-      return container.requestContext.json({ error: "Not Found" }, 404);
-    }
-    const handler = (container as unknown as Record<string, () => Promise<Response>>)[targetKey];
-    return handler();
-  };
-};
-```
-
-## 2. 无侵入 AOP 切面（函数包装与原地重新赋值）
-
-在 JavaScript/TypeScript 动态语言中，面向切面的本质只是**高阶函数包装**，无需引入动态代理黑盒。
-
-因为模块之间不直接 `import` 彼此的源文件，而是在调用期从 `container` 查找依赖（Dependency Lookup），切面模块只需在 `dependencies` 中返回目标模块路径列表——拓扑排序保证**所有目标模块先完成初始化，切面后执行**。切面遍历目标对象上的方法、包一层新函数，并将容器中的挂载点原地重新赋值后，所有在调用期读取 `container` 的消费方即可透明命中切面逻辑：
-
-```ts
-// src/modules/core/aspect/domain-telemetry/index.ts
-const isDomain = (name: string) => name.includes("/domain/");
-
-export const dependencies = (names: string[]) => ["logger", ...names.filter(isDomain)];
-
-export const main = (container: ModularContainer, names: string[]) => {
-  const { logger } = container;
-  const raw = container as unknown as Record<string, unknown>;
-
-  for (const fullName of names.filter(isDomain)) {
-    const original = raw[fullName];
-    if (typeof original !== "object" || original === null) continue;
-
-    const wrapped: Record<string, unknown> = { ...(original as Record<string, unknown>) };
-
-    for (const [key, value] of Object.entries(wrapped)) {
-      if (typeof value !== "function") continue;
-
-      wrapped[key] = (...args: unknown[]) => {
-        const start = performance.now();
-        const log = () =>
-          logger.info(`${fullName}.${key} ${(performance.now() - start).toFixed(2)}ms`);
-
-        try {
-          const res = value.apply(original, args);
-          return res && typeof res === "object" && "then" in res
-            ? (res as Promise<unknown>).finally(log)
-            : (log(), res);
-        } catch (err) {
-          log();
-          throw err;
-        }
-      };
-    }
-
-    // 原地重新赋值更新 fullName 与对应的无歧义 shortName 挂载点
-    raw[fullName] = wrapped;
-    const shortName = fullName.split("/").pop()!;
-    if (raw[shortName] === original) {
-      raw[shortName] = wrapped;
-    }
+  if (matched) {
+    requestContext.res = await container[matched]();
   }
 };
 ```
 
 > [!TIP]
-> **保持调用期查找（Dependency Lookup）**：消费方模块在返回的方法体内读取 `container.userRepo`（而非在 `main` 初始化顶层提前解构缓存引用），即可保证无论切面何时完成原地重新赋值，运行期调用始终命中最终包装后的实例；若存在多组切面规则，也可在单一编排模块中用普通洋葱 `compose` 函数一次性合成，避免多层分散覆写。
+> 批量匹配路径时优先用 `includes("/api/")` 而非 `startsWith("/api/")`，这样在 `src/modules/{core,billing}/...` 等多层业务子目录下同样生效。
 
-## 3. 启动器模式（Starter：宿主一行点火，业务网格内闭环）
+## 2. 高阶函数包装实现 AOP
 
-作为 DAG 拓扑图的末端节点，启动器模块只消费上游模块并向宿主产生启动副作用（如挂载 React 根组件、启动消息队列消费者、注册定时任务），自身不返回实例。这样宿主入口文件（`src/main.ts`）永远只需保留一行 `await createModularContainer()`，不会将任何具体业务调用泄漏到容器外部：
+因为 IoC 模块之间在调用期从 `container` 读取依赖，切面模块只需将目标路径声明在 `dependencies` 中（确保目标先初始化），再把目标方法包一层新函数写回容器即可：
+
+```ts
+// src/modules/aspect/domain-logger/index.ts
+const isDomain = (name: string) => name.includes("/domain/");
+
+export const dependencies = (names: string[]) => ["logger", ...names.filter(isDomain)];
+
+export const main = (container: Record<string, any>, names: string[]) => {
+  const { logger } = container as ModularContainer;
+
+  for (const fullName of names.filter(isDomain)) {
+    const target = container[fullName];
+    if (!target || typeof target !== "object") continue;
+
+    const wrapped = { ...target };
+    for (const [key, fn] of Object.entries(wrapped)) {
+      if (typeof fn !== "function") continue;
+      wrapped[key] = async (...args: unknown[]) => {
+        const start = performance.now();
+        try {
+          return await fn.apply(target, args);
+        } finally {
+          logger.info(`${fullName}.${key}: ${(performance.now() - start).toFixed(2)}ms`);
+        }
+      };
+    }
+
+    container[fullName] = wrapped;
+    const shortName = fullName.split("/").pop()!;
+    if (container[shortName] === target) container[shortName] = wrapped;
+  }
+};
+```
+
+> [!TIP]
+> 消费方在返回的方法体内读取 `container.userRepo`（而非在 `main` 顶层提前解构缓存），即可保证运行期调用始终命中包装后的最新实例。
+
+## 3. 无返回值的副作用 IoC 模块
+
+容器初始化时会按依赖顺序自动执行所有非 `skip` IoC 模块的 `main`。挂载 React 根节点、启动队列消费或注册定时任务等无需返回值的逻辑，同样写成普通 IoC 模块即可，使应用构建入口 `src/main.ts` 只需保留一行 `await createModularContainer()`：
 
 ```tsx
 // src/modules/app/mount-root/index.tsx
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 export const dependencies = ["AppRoot"];
 
 export const main = ({ AppRoot }: ModularContainer) => {
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <AppRoot />
-    </StrictMode>,
-  );
+  createRoot(document.getElementById("root")!).render(<AppRoot />);
 };
 ```

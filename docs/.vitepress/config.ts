@@ -11,16 +11,16 @@ const enSidebar: DefaultTheme.SidebarItem[] = [
   {
     text: "Core Mechanics",
     items: [
-      { text: "Module Protocol & Naming", link: "/core/module-and-naming" },
+      { text: "IoC Module Protocol & Naming", link: "/core/module-and-naming" },
       { text: "Types & Runtime Modes", link: "/core/types-and-runtime" },
-      { text: "Slicing & Packaging", link: "/core/slicing-and-pack" },
+      { text: "Directory Filtering & Packaging", link: "/core/slicing-and-pack" },
     ],
   },
   {
-    text: "Patterns (Plain JS/TS)",
+    text: "Patterns",
     items: [
       { text: "Server Isolation & Caching", link: "/patterns/server-isolation" },
-      { text: "Aggregators & AOP", link: "/patterns/aggregators-and-aop" },
+      { text: "Batch Dependencies & AOP", link: "/patterns/aggregators-and-aop" },
       { text: "React, Testing & Boundaries", link: "/patterns/react-testing-and-pitfalls" },
     ],
   },
@@ -38,7 +38,6 @@ const enSidebar: DefaultTheme.SidebarItem[] = [
     items: [
       { text: "Performance", link: "/reference/performance" },
       { text: "Errors", link: "/reference/errors" },
-      { text: "Migration", link: "/reference/migration" },
       { text: "Manifesto", link: "/reference/manifesto" },
     ],
   },
@@ -55,16 +54,16 @@ const zhSidebar: DefaultTheme.SidebarItem[] = [
   {
     text: "核心机制",
     items: [
-      { text: "模块协议与路径命名", link: "/zh/core/module-and-naming" },
+      { text: "IoC 模块协议与路径命名", link: "/zh/core/module-and-naming" },
       { text: "类型生成与运行模式", link: "/zh/core/types-and-runtime" },
-      { text: "模块切片与独立打包", link: "/zh/core/slicing-and-pack" },
+      { text: "目录筛选与独立打包", link: "/zh/core/slicing-and-pack" },
     ],
   },
   {
-    text: "工程模式 (原生 JS/TS)",
+    text: "常见写法",
     items: [
       { text: "服务端隔离与连接复用", link: "/zh/patterns/server-isolation" },
-      { text: "动态聚合与 AOP 切面", link: "/zh/patterns/aggregators-and-aop" },
+      { text: "批量依赖与 AOP", link: "/zh/patterns/aggregators-and-aop" },
       { text: "React 组件、测试与架构边界", link: "/zh/patterns/react-testing-and-pitfalls" },
     ],
   },
@@ -82,7 +81,6 @@ const zhSidebar: DefaultTheme.SidebarItem[] = [
     items: [
       { text: "性能", link: "/zh/reference/performance" },
       { text: "错误与诊断", link: "/zh/reference/errors" },
-      { text: "迁移", link: "/zh/reference/migration" },
       { text: "宣言", link: "/zh/reference/manifesto" },
     ],
   },
@@ -108,7 +106,7 @@ export default defineConfig({
         applicationCategory: "DeveloperApplication",
         operatingSystem: "Universal",
         description:
-          "Topological IoC engine and build-time type generator for TypeScript. Assemble modules by physical directory path and short name without decorators or reflect-metadata.",
+          "Topological IoC engine and build-time type generator for TypeScript. Assemble IoC modules by directory path and short name without decorators or reflect-metadata.",
         offers: {
           "@type": "Offer",
           price: "0",
@@ -180,7 +178,6 @@ gtag('config', 'G-ZK9F76DH0Z');`,
           {
             text: "1.0.0",
             items: [
-              { text: "Migration", link: "/reference/migration" },
               { text: "Sponsor", link: "/sponsor" },
               {
                 text: "Changelog",
@@ -208,7 +205,7 @@ gtag('config', 'G-ZK9F76DH0Z');`,
       lang: "zh-CN",
       link: "/zh/",
       title: "Path-IoC",
-      description: "面向 TypeScript 的物理路径拓扑依赖查找引擎",
+      description: "面向 TypeScript 的路径拓扑控制反转与依赖查找引擎",
       themeConfig: {
         siteTitle: "Path-IoC",
         logo: "/logo.svg",
@@ -226,7 +223,6 @@ gtag('config', 'G-ZK9F76DH0Z');`,
           {
             text: "1.0.0",
             items: [
-              { text: "迁移", link: "/zh/reference/migration" },
               { text: "赞助支持", link: "/zh/sponsor" },
               {
                 text: "更新日志",

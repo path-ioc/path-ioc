@@ -1,27 +1,27 @@
 # Path-IoC
 
-> Topological module assembly and dependency lookup engine for TypeScript. Build-time directory scanning generates global `ModularContainer` types; runtime compiles a static DAG once and instantiates containers in microseconds without decorators or `reflect-metadata`.
+> Topological IoC module assembly and dependency lookup engine for TypeScript. Build-time directory scanning generates global `ModularContainer` types; runtime compiles a static DAG once and initializes containers in microseconds without decorators or `reflect-metadata`.
 
 ## Overview
-- **Packages**: `@path-ioc/core` (runtime DAG compiler & container instantiator), `@path-ioc/unplugin` (Vite/Rolldown/Webpack/Rspack/Rollup/esbuild zero-config plugin), `@path-ioc/pack` (Vite library packager), `@path-ioc/container` (experimental Proxy subgraph container)
+- **Packages**: `@path-ioc/core` (runtime DAG compiler & container instantiator), `@path-ioc/unplugin` (Vite/Rolldown/Webpack/Rspack/Rollup/esbuild plugin), `@path-ioc/pack` (Vite standalone library packager), `@path-ioc/container` (experimental Proxy subgraph container)
 - **Performance**: 7.6 µs (50-node sync container instantiation), 496 µs (500-node static graph compile) on Apple M5 / Node.js 24.3
 - **Website**: https://path-ioc.dev
 - **Repository**: https://github.com/path-ioc/path-ioc
 - **License**: MIT
 
 ## Getting Started
-- [Why Path-IoC](https://path-ioc.dev/guide/why-path-ioc): Minimal conceptual surface and five engineering principles.
-- [Quick Start](https://path-ioc.dev/guide/quick-start): Package installation, zero-config one-line bundler setup (`pathIoc.vite()`), and bootstrapping your first module graph.
+- [Why Path-IoC](https://path-ioc.dev/guide/why-path-ioc): Distinction between ES modules and IoC modules, minimal protocol, and five engineering principles.
+- [Quick Start](https://path-ioc.dev/guide/quick-start): Package installation, one-line bundler setup (`pathIoc.vite()`), and initializing your first IoC module graph.
 
 ## Core Mechanics (Complete Framework Contract)
-- [Module Protocol & Naming](https://path-ioc.dev/core/module-and-naming): `shortName`/`fullName` mapping, dual binding, the four module exports (`main`, `dependencies`, `order`, `skip`), and sync fast-path vs. concurrent async DAG scheduling.
-- [Types & Runtime Modes](https://path-ioc.dev/core/types-and-runtime): Global `ModularContainer` generation in `ignore.modular.d.ts`, 0ms HMR folder-set short-circuiting, `virtual:modular-container`, and standalone `@path-ioc/core` Node/CLI mode.
-- [Slicing & Packaging](https://path-ioc.dev/core/slicing-and-pack): Deterministic trailing brace slicing (`src/modules/{a,b}`) and `@path-ioc/pack` `.tgz` distribution.
+- [IoC Module Protocol & Naming](https://path-ioc.dev/core/module-and-naming): `shortName`/`fullName` mapping, dual binding, the four `IOCModule` exports (`main`, `dependencies`, `order`, `skip`), and synchronous execution vs. concurrent async DAG scheduling.
+- [Types & Runtime Modes](https://path-ioc.dev/core/types-and-runtime): Global `ModularContainer` generation in `ignore.modular.d.ts`, HMR directory-set caching, `virtual:modular-container` virtual ES module, and standalone `@path-ioc/core` Node/CLI mode.
+- [Directory Filtering & Packaging](https://path-ioc.dev/core/slicing-and-pack): Subdirectory filtering via trailing braces (`src/modules/{a,b}`) and `@path-ioc/pack` `.tgz` distribution.
 
-## Patterns (Plain JS/TS Idioms, Zero Extra APIs)
-- [Server Isolation & Caching](https://path-ioc.dev/patterns/server-isolation): Per-request containers with `skip: true` seed context on Hono / Cloudflare Workers, plus plain JS `memoizeModule` closure caching.
-- [Aggregators & AOP](https://path-ioc.dev/patterns/aggregators-and-aop): Predicate `dependencies(names)` with `Array.prototype.filter` and plain higher-order function wrapping & reassignment.
-- [React, Testing & Boundaries](https://path-ioc.dev/patterns/react-testing-and-pitfalls): Two-file private `.tsx` React HMR pattern, zero-container unit testing, timing rules, and architectural boundaries.
+## Patterns
+- [Server Isolation & Caching](https://path-ioc.dev/patterns/server-isolation): Per-request containers with `skip: true` initial context on Hono / Workers, plus ES module variable caching for connection pools.
+- [Batch Dependencies & AOP](https://path-ioc.dev/patterns/aggregators-and-aop): Filter functions in `dependencies(names)` with `Array.prototype.filter`, higher-order function wrapping, and side-effect IoC modules.
+- [React, Testing & Boundaries](https://path-ioc.dev/patterns/react-testing-and-pitfalls): Splitting IoC module `index.ts` and private `.tsx` ES modules for Vite HMR, plain-function unit testing, and core boundaries.
 
 ## API & Reference
 - [@path-ioc/core API](https://path-ioc.dev/api/core)
@@ -30,6 +30,5 @@
 - [@path-ioc/container API (Experimental)](https://path-ioc.dev/api/container)
 - [Performance](https://path-ioc.dev/reference/performance)
 - [Errors](https://path-ioc.dev/reference/errors)
-- [Migration](https://path-ioc.dev/reference/migration)
 - [Manifesto](https://path-ioc.dev/reference/manifesto)
 - [Full LLMs Compendium](https://path-ioc.dev/llms-full.txt)

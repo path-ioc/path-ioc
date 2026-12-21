@@ -1,127 +1,94 @@
 ---
-title: Aggregators & AOP
-description: Combine predicate dependencies with native Array.filter, includes segment matching, and plain function wrapping & reassignment for automatic route discovery and non-invasive aspects.
+title: Batch Dependencies & AOP
+description: Filter module paths with Array.filter for automatic route discovery and wrap methods with plain higher-order functions for AOP.
 ---
 
-# Aggregators & AOP
+# Batch Dependencies & AOP
 
-> [!NOTE]
-> Path-IoC builds zero AOP concepts into its core and defines no custom `@Controller` or `@UseInterceptors` decorators. Passing a filter function to `dependencies` lets you build auto-discovering aggregators, method-level aspects, and self-contained starters using standard `Array.prototype.filter` and plain higher-order function reassignment.
+Path-IoC defines no custom route or interceptor decorators. Passing a filter function to `dependencies`—paired with `Array.prototype.filter` and plain function wrappers—handles automatic discovery, method AOP, and startup side effects.
 
-## 1. Dynamic Aggregators (Routes, Widgets, ORM Schemas)
+## 1. Match Paths in Batches (Automatic Route Discovery)
 
-Adding a new API endpoint, form widget, or ORM entity requires only creating a folder under the matching directory—the aggregator discovers it by path segment without updating a central registry file.
-
-> [!TIP]
-> **Prefer `includes("/api/")` over `startsWith("/api/")`**: In multi-business sliced layouts (such as `src/modules/{core,billing}/...`), a module's `fullName` begins with its top-level business slice (e.g. `/billing/api/users/getUser`). Matching with `includes("/api/")` works identically across both flat single-app and multi-business folder structures.
+Add new endpoints simply by creating a directory; the router IoC module discovers every endpoint matching `includes("/api/")` automatically:
 
 ```ts
-// src/modules/billing/api/users/get-user/index.ts  (fullName: "/billing/api/users/getUser")
+// src/modules/billing/api/get-user/index.ts
 export const dependencies = ["db"];
 
-export const main = (container: ModularContainer) => {
-  return async () => {
-    const { requestContext, db } = container;
-    const id = requestContext.req.query("id") ?? "";
-    return requestContext.json(await db.findUser(id));
-  };
+export const main = (container: ModularContainer) => async () => {
+  const id = container.requestContext.req.query("id") ?? "";
+  return container.requestContext.json(await container.db.findUser(id));
 };
 ```
 
 ```ts
-// src/modules/core/gateway/api-dispatcher/index.ts
-export const dependencies = (names: string[]) =>
-  names.filter((n) => n.includes("/api/"));
+// src/modules/gateway/http-router/index.ts
+export const dependencies = (names: string[]) => names.filter((n) => n.includes("/api/"));
 
-export const main = (container: ModularContainer, names: string[]) => {
-  const routeMap = new Map(
-    names
-      .filter((n) => n.includes("/api/"))
-      .map((fullName) => [fullName.replace(/^.*?(?=\/api\/)/, ""), fullName]),
-  );
+export const main = async (container: Record<string, any>, names: string[]) => {
+  const { requestContext } = container as ModularContainer;
+  const matched = names.find((n) => n.endsWith(`/api${requestContext.req.path}`));
 
-  return async () => {
-    const targetKey = routeMap.get(container.requestContext.req.path);
-    if (!targetKey) {
-      return container.requestContext.json({ error: "Not Found" }, 404);
-    }
-    const handler = (container as unknown as Record<string, () => Promise<Response>>)[targetKey];
-    return handler();
-  };
-};
-```
-
-## 2. Non-Invasive AOP Aspects (Function Wrapping & In-Place Reassignment)
-
-In a dynamic language like JavaScript/TypeScript, aspect-oriented interception is simply **higher-order function wrapping**—no dynamic proxy black box is required.
-
-Because modules perform call-time **Dependency Lookup** against `container` rather than importing files directly, an aspect module declares target paths in `dependencies`—guaranteeing **all target modules initialize before the aspect runs**. Wrapping methods in plain closures and reassigning the container entries in place intercepts subsequent call-time lookups transparently:
-
-```ts
-// src/modules/core/aspect/domain-telemetry/index.ts
-const isDomain = (name: string) => name.includes("/domain/");
-
-export const dependencies = (names: string[]) => ["logger", ...names.filter(isDomain)];
-
-export const main = (container: ModularContainer, names: string[]) => {
-  const { logger } = container;
-  const raw = container as unknown as Record<string, unknown>;
-
-  for (const fullName of names.filter(isDomain)) {
-    const original = raw[fullName];
-    if (typeof original !== "object" || original === null) continue;
-
-    const wrapped: Record<string, unknown> = { ...(original as Record<string, unknown>) };
-
-    for (const [key, value] of Object.entries(wrapped)) {
-      if (typeof value !== "function") continue;
-
-      wrapped[key] = (...args: unknown[]) => {
-        const start = performance.now();
-        const log = () =>
-          logger.info(`${fullName}.${key} ${(performance.now() - start).toFixed(2)}ms`);
-
-        try {
-          const res = value.apply(original, args);
-          return res && typeof res === "object" && "then" in res
-            ? (res as Promise<unknown>).finally(log)
-            : (log(), res);
-        } catch (err) {
-          log();
-          throw err;
-        }
-      };
-    }
-
-    // Reassign both fullName and the unambiguous shortName binding in place
-    raw[fullName] = wrapped;
-    const shortName = fullName.split("/").pop()!;
-    if (raw[shortName] === original) {
-      raw[shortName] = wrapped;
-    }
+  if (matched) {
+    requestContext.res = await container[matched]();
   }
 };
 ```
 
 > [!TIP]
-> **Call-time Dependency Lookup**: Reading `container.userRepo` inside returned method bodies (rather than destructuring and caching the reference at initialization time inside `main`) guarantees callers always hit the latest wrapped instance after aspect reassignment. When combining multiple interceptors, compose them in a single plain `compose` helper rather than scattering ad-hoc overrides.
+> Prefer `includes("/api/")` over `startsWith("/api/")` so path matching works across both flat folders and nested multi-business layouts (`src/modules/{core,billing}/...`).
 
-## 3. Starter Modules (One-Line Host Ignition, Self-Contained Mesh)
+## 2. Method AOP via Function Wrapping
 
-A starter module sits at the leaf of the DAG: it declares upstream dependencies and triggers host side effects (mounting a React root, starting a queue consumer, scheduling cron jobs) without returning a service value. Keeping startup inside a starter module reduces `src/main.ts` to a pure one-line `await createModularContainer()` ignition boundary with zero business logic leaked outside the container:
+Because IoC modules look up collaborators on `container` at call time, an aspect module declares target paths in `dependencies` (ensuring targets initialize first), wraps their methods, and writes the wrapped object back to the container:
+
+```ts
+// src/modules/aspect/domain-logger/index.ts
+const isDomain = (name: string) => name.includes("/domain/");
+
+export const dependencies = (names: string[]) => ["logger", ...names.filter(isDomain)];
+
+export const main = (container: Record<string, any>, names: string[]) => {
+  const { logger } = container as ModularContainer;
+
+  for (const fullName of names.filter(isDomain)) {
+    const target = container[fullName];
+    if (!target || typeof target !== "object") continue;
+
+    const wrapped = { ...target };
+    for (const [key, fn] of Object.entries(wrapped)) {
+      if (typeof fn !== "function") continue;
+      wrapped[key] = async (...args: unknown[]) => {
+        const start = performance.now();
+        try {
+          return await fn.apply(target, args);
+        } finally {
+          logger.info(`${fullName}.${key}: ${(performance.now() - start).toFixed(2)}ms`);
+        }
+      };
+    }
+
+    container[fullName] = wrapped;
+    const shortName = fullName.split("/").pop()!;
+    if (container[shortName] === target) container[shortName] = wrapped;
+  }
+};
+```
+
+> [!TIP]
+> Read `container.userRepo` inside returned method bodies (rather than destructuring and caching it at the top of `main`) so runtime calls always hit the wrapped instance.
+
+## 3. Side-Effect IoC Modules Without Return Values
+
+Container initialization runs `main` on every non-`skip` IoC module in dependency order. Startup actions that return no value—mounting a React root, starting a queue consumer, or registering cron jobs—can live in ordinary IoC modules, keeping `src/main.ts` down to `await createModularContainer()`:
 
 ```tsx
 // src/modules/app/mount-root/index.tsx
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 export const dependencies = ["AppRoot"];
 
 export const main = ({ AppRoot }: ModularContainer) => {
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <AppRoot />
-    </StrictMode>,
-  );
+  createRoot(document.getElementById("root")!).render(<AppRoot />);
 };
 ```

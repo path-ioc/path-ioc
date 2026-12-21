@@ -1,11 +1,11 @@
 ---
-title: Slicing & Packaging
-description: Compile deterministic module subsets with trailing brace syntax and bundle standalone npm module packages with @path-ioc/pack.
+title: Directory Filtering & Packaging
+description: Build selected IoC module subdirectories with trailing brace syntax and bundle standalone npm packages with @path-ioc/pack.
 ---
 
-# Slicing & Packaging
+# Directory Filtering & Packaging
 
-## Deterministic Module Slicing (Trailing Brace Whitelist)
+## Subdirectory Filtering (Trailing Brace Whitelist)
 
 In multi-app monorepos, `modulesPath` in both `@path-ioc/unplugin` and `@path-ioc/pack` accepts a single-level brace whitelist at the end of a static base path to scan and bundle only selected top-level subdirectories:
 
@@ -23,13 +23,13 @@ export default defineConfig({
 });
 ```
 
-- Only whitelisted folders enter `virtual:modular-container` and `ignore.modular.d.ts`; excluded folders are completely omitted from the bundle (provided modules do not use cross-module relative `import` statements);
-- Module `fullName` keys remain relative to the static prefix `src/modules` (e.g. `/core/auth`), matching full builds;
-- **Strict syntax**: Only exact static paths (`"src/modules"`) or trailing single-level braces (`"src/modules/{a,b}"`) are allowed. Wildcards (`*`, `?`, `[]`) and mid-path or nested braces throw on startup.
+- Only IoC modules inside the listed subdirectories enter `virtual:modular-container` and `ignore.modular.d.ts`; other directories are excluded from the build output (provided IoC modules communicate via the container rather than cross-directory ES module relative `import`s);
+- IoC module `fullName` keys remain relative to the static base directory `src/modules` (e.g. `/core/auth`), matching full builds;
+- **Deterministic syntax**: Only exact static paths (`"src/modules"`) or trailing single-level braces (`"src/modules/{a,b}"`) are allowed. Wildcards (`*`, `?`, `[]`) and mid-path or nested braces throw on startup.
 
-## Packaging Standalone npm Module Libraries (`@path-ioc/pack`)
+## Packaging Standalone npm Libraries (`@path-ioc/pack`)
 
-`@path-ioc/pack` bundles a module directory into a distributable `.tgz` npm package complete with `.d.ts` declarations (including global `ModularContainer` augmentation), a `modules` registry export, and optional JS obfuscation.
+`@path-ioc/pack` compiles an IoC module directory into a distributable `.tgz` npm package complete with `.d.ts` declarations (including global `ModularContainer` augmentation), a `modules` array export, and optional JS obfuscation.
 
 ```bash
 pnpm add -D @path-ioc/pack
@@ -54,7 +54,7 @@ export default defineConfig({
 });
 ```
 
-A host application consumes the published package by merging its exported `modules` array with local `modules`; global `ModularContainer` types merge automatically:
+A consuming application merges the package's exported `modules` array with local `modules`; global `ModularContainer` types merge automatically:
 
 ```ts
 import { compileModuleGraph, instantiateModuleContainer } from "@path-ioc/core";
@@ -63,6 +63,6 @@ import { modules as sharedModules } from "@my-org/shared-modules";
 
 const graph = compileModuleGraph([...sharedModules, ...localModules]);
 
-// Host entrypoint strictly ignites the graph (or passes { requestContext: c } per request)
+// Initialize the container at the application entry (or pass { requestContext: c } per request)
 await instantiateModuleContainer(graph, {});
 ```

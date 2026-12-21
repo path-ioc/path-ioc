@@ -1,11 +1,11 @@
 ---
 title: "@path-ioc/unplugin"
-description: "API reference for @path-ioc/unplugin bundler plugins, options, and virtual:modular-container."
+description: "API reference for @path-ioc/unplugin bundler plugins, options, and the virtual:modular-container virtual ES module."
 ---
 
 # `@path-ioc/unplugin`
 
-`@path-ioc/unplugin` integrates with Vite, Rolldown, Webpack, Rspack, Rollup, and esbuild to scan module directories, emit `ignore.modular.d.ts`, and expose the `virtual:modular-container` module.
+`@path-ioc/unplugin` integrates with Vite, Rolldown, Webpack, Rspack, Rollup, and esbuild to scan IoC module directories, emit `ignore.modular.d.ts`, and expose the `virtual:modular-container` virtual ES module.
 
 ## Exports
 
@@ -37,14 +37,14 @@ interface PathIocPluginOptions {
 }
 ```
 
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `modulesPath` | `string` | `"src/modules"` | Module scan directory relative to project root. Accepts an exact static path (`"src/modules"`) or a trailing single-level brace whitelist (`"src/modules/{core,admin}"`). Wildcards (`*`, `?`, `[]`) and mid-path or nested braces are rejected. |
-| `typeFileOutput` | `string` | `"types"` | Output directory (relative to project root) for `ignore.modular.d.ts`. Appends `ignore.*` to root `.gitignore` automatically when `.gitignore` is present. |
+| Option           | Type     | Default         | Description                                                                                                                                                                                                                                                       |
+| :--------------- | :------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modulesPath`    | `string` | `"src/modules"` | IoC module scan directory relative to project root. Accepts an exact static path (`"src/modules"`) or a trailing single-level brace subdirectory whitelist (`"src/modules/{core,admin}"`). Wildcards (`*`, `?`, `[]`) and mid-path or nested braces are rejected. |
+| `typeFileOutput` | `string` | `"types"`       | Output directory (relative to project root) for `ignore.modular.d.ts`. Appends `ignore.*` to root `.gitignore` automatically when `.gitignore` is present.                                                                                                        |
 
 ---
 
-## Virtual Module (`virtual:modular-container`)
+## Virtual ES Module (`virtual:modular-container`)
 
 Typed via `@path-ioc/unplugin/virtual` (referenced automatically at the top of generated `ignore.modular.d.ts`):
 
@@ -64,15 +64,15 @@ declare module "virtual:modular-container" {
   }>;
 
   export function createModularContainer(
-    modularContainer?: ModularContainer,
+    modularContainer?: Record<string, unknown> | Partial<ModularContainer>,
   ): Promise<ModularContainer>;
 }
 ```
 
 ### Bundler Implementation Notes
 
-- **Vite / Rolldown / Rollup / esbuild**: Served in-memory via `\0virtual:modular-container` backed by `import.meta.glob(..., { eager: true })` with zero temporary JS files on disk.
-- **Webpack / Rspack**: Emits a `require.context` bridge at `node_modules/.virtual-modular-container.js` and aliases `virtual:modular-container` via `NormalModuleReplacementPlugin`.
+- **Vite / Rolldown / Rollup / esbuild**: Served in-memory as the `\0virtual:modular-container` virtual ES module backed by `import.meta.glob(..., { eager: true })` with zero temporary JS files on disk.
+- **Webpack / Rspack**: Writes a `require.context` bridge at `node_modules/.virtual-modular-container.js` and aliases `virtual:modular-container` via `NormalModuleReplacementPlugin`.
 
 ## Generated Global Interfaces
 

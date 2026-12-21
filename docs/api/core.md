@@ -1,11 +1,11 @@
 ---
 title: "@path-ioc/core"
-description: API reference for @path-ioc/core graph compilation and container instantiation.
+description: API reference for @path-ioc/core dependency graph compilation and container instantiation.
 ---
 
 # `@path-ioc/core`
 
-`@path-ioc/core` provides static dependency graph compilation and topological container instantiation. Compatible with browsers, Node.js, Bun, Deno, and Cloudflare Workers.
+`@path-ioc/core` provides static IoC module dependency graph compilation and topological container instantiation. Compatible with browsers, Node.js, Bun, Deno, and Cloudflare Workers.
 
 ## Exports
 
@@ -14,6 +14,7 @@ import {
   compileModuleGraph,
   instantiateModuleContainer,
   initialize,
+  type ContainerTarget,
   type IOCModule,
   type ModuleDeclaration,
   type CompiledModuleGraph,
@@ -26,41 +27,39 @@ import {
 
 ### `compileModuleGraph(modules)`
 
-Synchronously parses module keys and short names, validates missing or ambiguous dependencies, detects cycles via DFS, and returns an immutable topologically sorted graph.
+Synchronously parses IoC module keys and short names, validates missing or ambiguous dependencies, detects cycles via DFS, and returns a topologically sorted static dependency graph.
 
 ```ts
-function compileModuleGraph(
-  modules: { key: string; module: IOCModule }[],
-): CompiledModuleGraph;
+function compileModuleGraph(modules: { key: string; module: IOCModule }[]): CompiledModuleGraph;
 ```
 
-- **`modules`**: Array of module entries where `key` is the logical path (e.g. `"/infra/db-pool"` or `"dbPool"`) and `module` implements `IOCModule`.
+- **`modules`**: Array of IoC module entries where `key` is the path key (e.g. `"/infra/db-pool"` or `"dbPool"`) and `module` implements `IOCModule`.
 - **Returns**: `CompiledModuleGraph`, safe to cache for the lifetime of a process and reuse across container instantiations.
 - **Throws**: On unparseable keys, non-function `main`, invalid `dependencies` shape, duplicate `fullName`, missing dependency keys, ambiguous `shortName` references, or circular dependencies (see [Errors](/reference/errors)).
 
 ### `instantiateModuleContainer(compiledGraph, modularContainer)`
 
-Executes non-`skip` module `main` factories in topological order from a `CompiledModuleGraph` and binds return values onto `modularContainer` under `fullName` and unambiguous `shortName` keys.
+Executes non-`skip` IoC module `main` functions in topological order from a `CompiledModuleGraph` and writes return values onto `modularContainer` under `fullName` and unambiguous `shortName` keys.
 
 ```ts
-function instantiateModuleContainer(
+function instantiateModuleContainer<T extends object = Record<string, unknown>>(
   compiledGraph: CompiledModuleGraph,
-  modularContainer: Record<string, unknown> & { $logs?: string[] },
+  modularContainer: ContainerTarget<T>,
 ): Promise<void>;
 ```
 
 - **`compiledGraph`**: Output of `compileModuleGraph`.
-- **`modularContainer`**: Target object to populate (may carry seed properties such as `{ requestContext: c }`). Initializes `$logs: string[]` automatically if absent.
-- **Execution behavior**: Modules whose upstream dependencies are already synchronously ready and whose `main` returns a non-Thenable value commit synchronously in place with zero `Promise` allocation; asynchronous branches resolve concurrently via `Promise.all`.
+- **`modularContainer`**: Target object to populate (may carry initial properties such as `{ requestContext: c }`). Initializes `$logs: string[]` automatically if absent.
+- **Execution behavior**: IoC modules whose upstream dependencies have already completed synchronously and whose `main` returns a non-Thenable value run synchronously on the call stack with zero `Promise` allocation; asynchronous branches run concurrently via `Promise.all`.
 
 ### `initialize(modules, modularContainer)`
 
-Convenience helper calling `compileModuleGraph(modules)` followed by `await instantiateModuleContainer(compiledGraph, modularContainer)`. Suitable for one-shot client startup; servers creating containers per request should use graph-caching `createModularContainer` or call the two stages separately.
+Convenience helper calling `compileModuleGraph(modules)` followed by `await instantiateModuleContainer(compiledGraph, modularContainer)`. Suitable for one-time client startup; servers creating containers per request should use graph-caching `createModularContainer` or call the two stages separately.
 
 ```ts
-function initialize(
+function initialize<T extends object = Record<string, unknown>>(
   modules: { key: string; module: IOCModule }[],
-  modularContainer: Record<string, unknown> & { $logs?: string[] },
+  modularContainer: ContainerTarget<T>,
 ): Promise<void>;
 ```
 
@@ -70,23 +69,23 @@ function initialize(
 
 ### `IOCModule`
 
-Contract exported by each module's `index.ts(x)`:
+Export contract implemented by each IoC module's entry ES module `index.ts(x)`:
 
 ```ts
-interface IOCModule {
+interface IOCModule<TContainer = Record<string, unknown>> {
   main: (
-    modularContainer: Record<string, unknown> & { $logs?: string[] },
+    modularContainer: TContainer & { $logs?: string[] },
     moduleDeclarationNames: string[],
   ) => Promise<unknown> | unknown;
   dependencies?: string[] | ((moduleDeclarationNames: string[]) => string[]);
-  order?: number; // Default 99999; lower values dispatch earlier among unconstrained peers
-  skip?: boolean; // Default false; skips invoking main when true
+  order?: number; // Default 99999; lower values run earlier among unconstrained peers
+  skip?: boolean; // Default false; skips calling main when true
 }
 ```
 
 ### `ModuleDeclaration`
 
-Normalized metadata node inside a compiled graph:
+Normalized IoC module declaration node inside a compiled graph:
 
 ```ts
 interface ModuleDeclaration {
@@ -102,14 +101,14 @@ interface ModuleDeclaration {
 
 ### `CompiledModuleGraph`
 
-Static graph structure returned by `compileModuleGraph`:
+Static dependency graph returned by `compileModuleGraph`:
 
 ```ts
 interface CompiledModuleGraph {
-  sortedDeclarations: ModuleDeclaration[]; // Topologically ordered declarations
+  sortedDeclarations: ModuleDeclaration[]; // Topologically ordered IoC module declarations
   resolvedDepsMap: Map<string, string[]>; // fullName -> resolved dependency fullNames
   fullNameToModuleMap: Map<string, ModuleDeclaration>;
-  moduleDeclarationNames: string[]; // All module fullName keys
+  moduleDeclarationNames: string[]; // All IoC module fullName keys
   shortNameToFullNameMap: Map<string, string | null>; // Unique shortName -> fullName, or null on collision
 }
 ```

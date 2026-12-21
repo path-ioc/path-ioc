@@ -6,7 +6,7 @@ description: API reference for the experimental @path-ioc/container on-demand su
 # `@path-ioc/container` (Experimental)
 
 > [!NOTE]
-> `@path-ioc/container` is an experimental package exploring `Proxy`-based on-demand subgraph slicing (`demand`) and synchronous direct evaluation (`turbo`). For production applications, use `@path-ioc/core` and `@path-ioc/unplugin`.
+> `@path-ioc/container` is an experimental package evaluating `Proxy`-based on-demand subgraph loading (`demand`) and synchronous evaluation (`turbo`). For production applications, use `@path-ioc/core` and `@path-ioc/unplugin`.
 
 ## Exports
 
@@ -18,7 +18,7 @@ import { createContainer, type CreateContainerOptions } from "@path-ioc/containe
 
 ## `createContainer(graph, options)`
 
-Synchronously returns a container handle backed by a `CompiledModuleGraph` produced by `@path-ioc/core`'s `compileModuleGraph`.
+Synchronously returns a proxy container backed by a `CompiledModuleGraph` produced by `@path-ioc/core`'s `compileModuleGraph`.
 
 ```ts
 interface CreateContainerOptions {
@@ -26,22 +26,22 @@ interface CreateContainerOptions {
   mode: "async" | "turbo";
 }
 
-function createContainer(
+function createContainer<T extends object = Record<string, unknown>>(
   graph: CompiledModuleGraph,
   options: CreateContainerOptions,
-): Record<string, unknown>;
+): T;
 ```
 
-## Execution Matrix
+## Four Mode Combinations
 
-`strategy` controls when modules initialize (all upfront vs. forward subgraph on first property read), while `mode` selects the execution model (`Promise`-aware vs. synchronous `Proxy` pass-through):
+`strategy` controls when IoC modules initialize (all on creation vs. forward subgraph on first property read), while `mode` selects the execution model (`Promise`-aware vs. synchronous `Proxy` reads):
 
-| `strategy` | `mode` | Property Read Semantics | Behavior & Constraints |
-| :--- | :--- | :--- | :--- |
-| `"eager"` | `"async"` | Reads return resolved values after awaiting non-enumerable `container.$ready: Promise<void>` | Starts `instantiateModuleContainer` immediately across the full graph on creation; await `container.$ready` before reading services. |
-| `"demand"` | `"async"` | First read of an uninitialized key returns `Promise<Value>`; subsequent reads return `Value` | Extracts and initializes only the forward dependency subgraph for the requested key. **Concurrency constraint**: Guards against overlapping subgraph initializations—`await container.a` must complete before reading uninitialized `container.b`, or a concurrency error is thrown. |
-| `"eager"` | `"turbo"` | Pure synchronous value reads | Evaluates the entire sorted graph synchronously on creation. **No async modules**: Any `main` returning a `Promise` throws `[Turbo Mode] Async module '...' is not supported in turbo mode.`. Because `main` receives a `Proxy`, synchronous modules omitting `dependencies` still resolve on-the-fly upon property access. |
-| `"demand"` | `"turbo"` | Pure synchronous value reads (zero `Promise` overhead) | Zero work on creation; accessing `container.foo` extracts and evaluates its forward dependency subgraph synchronously in place. Rejects async `main` factories. |
+| `strategy` | `mode`    | Property Read Semantics                                                                      | Behavior & Constraints                                                                                                                                                                                                                                                                                                |
+| :--------- | :-------- | :------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"eager"`  | `"async"` | Reads return resolved values after awaiting non-enumerable `container.$ready: Promise<void>` | Starts `instantiateModuleContainer` across the full graph on creation; await `container.$ready` before reading properties.                                                                                                                                                                                            |
+| `"demand"` | `"async"` | First read of an uninitialized key returns `Promise<Value>`; subsequent reads return `Value` | Extracts and initializes only the upstream dependency subgraph for the accessed key. **Concurrency constraint**: Only one async subgraph may initialize at a time—`await container.a` must finish before accessing uninitialized `container.b`, or a concurrency error is thrown.                                     |
+| `"eager"`  | `"turbo"` | Synchronous value reads                                                                      | Evaluates all sorted IoC modules synchronously on creation. **No async modules**: Any `main` returning a `Promise` throws `[Turbo Mode] Async module '...' is not supported in turbo mode.`. Because `main` receives a `Proxy`, synchronous IoC modules omitting `dependencies` can still resolve on property access. |
+| `"demand"` | `"turbo"` | Synchronous value reads (zero `Promise` overhead)                                            | No initialization on creation; reading `container.foo` extracts and evaluates its upstream dependency subgraph synchronously. Rejects async `main` functions.                                                                                                                                                         |
 
 ## Examples
 
@@ -72,7 +72,7 @@ console.log(calc.run(21)); // 42
 ```
 
 ```ts
-// Eager async warmup container
+// Eager async container
 const asyncEager = createContainer(graph, {
   strategy: "eager",
   mode: "async",

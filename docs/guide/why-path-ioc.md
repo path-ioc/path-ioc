@@ -1,21 +1,26 @@
 ---
 title: Why Path-IoC
-description: Core scope, minimal conceptual surface, and five engineering principles of Path-IoC.
+description: Core purpose of Path-IoC and the boundary between ES modules and IoC modules.
 ---
 
 # Why Path-IoC
 
-Choose Path-IoC when you want to assemble TypeScript modules by name and schedule asynchronous dependencies topologically—without class decorators, `reflect-metadata`, scope hierarchies, or a centralized manual composition root.
+In large TypeScript codebases, cross-directory relative `import`s quickly turn into circular dependencies and refactoring friction. Meanwhile, Java-style decorator DI relies on `reflect-metadata`, clashes with type-stripping bundlers (Vite, Rolldown, esbuild), and cannot `await` async setup inside class constructors.
 
-## Minimal Conceptual Surface
+Path-IoC solves this with directory conventions and plain functions: **scan directories at build time to generate global types, and initialize containers in DAG topological order at runtime**.
 
-Path-IoC avoids inventing a heavy container DSL. The entire framework consists of three rules:
+## ES Modules vs. IoC Modules
 
-1. **Directories are keys**: Folders placed under `src/modules/` map automatically to a camelCase `shortName` and a globally unique `fullName`. Modules do not import each other via relative file paths.
-2. **Four module exports**: Each `index.ts(x)` exports a required `main` factory (sync or `async`) and up to three optional fields: `dependencies`, `order`, and `skip`.
-3. **Build-time types + runtime DAG**: `@path-ioc/unplugin` generates the global `ModularContainer` declaration during development and builds; `@path-ioc/core` compiles a static DAG once at startup and populates containers in microseconds.
+Path-IoC separates two distinct layers:
 
-Everything else—request isolation, connection pool caching, route aggregation, and method-level AOP—uses plain JavaScript closures, array filtering, and higher-order function wrappers without extra framework APIs.
+- **ES module**: A native `.ts` / `.tsx` file connected statically via `import` and `export`.
+- **IoC module**: A directory under `src/modules/` containing `index.ts(x)` (typed as `IOCModule`), managed topologically by the container.
+
+The entire framework has three rules:
+
+1. **Directories are keys**: Folders under `src/modules/` map automatically to a camelCase `shortName` and a unique `fullName`. An IoC module can split internal code across private ES module files, while different IoC modules read dependencies by name from the container rather than importing each other via relative paths.
+2. **Four exports**: Each `index.ts(x)` exports a required `main` function (sync or `async`) and optional `dependencies`, `order`, and `skip`. All IoC modules have equal status.
+3. **Build-time types + runtime DAG**: `@path-ioc/unplugin` generates the global `ModularContainer` declaration; `@path-ioc/core` compiles the static dependency graph once and initializes containers in microseconds (~`7.6 µs` for 50 nodes).
 
 ```ts
 // src/modules/infra/logger/index.ts
@@ -36,10 +41,4 @@ export const main = ({ logger }: ModularContainer) => ({
 });
 ```
 
-## Five Engineering Principles
-
-1. **Paths and short names are the contract**: Business modules declare and consume dependencies by location-transparent `shortName` so moving parent folders breaks zero imports; architectural modules filter `fullName` prefixes to discover collections.
-2. **Clean build-runtime split**: `@path-ioc/unplugin` scans directories and emits `.d.ts` files; `@path-ioc/core` checks ambiguity, detects cycles via DFS, and sorts topology at runtime without forcing authors to register modules in manual topological order.
-3. **Compile once, zero microtasks on sync paths**: `compileModuleGraph` runs synchronously once on cold start; `instantiateModuleContainer` commits synchronous factories directly on the call stack (zero `Promise` allocation) while resolving same-level async branches concurrently via `Promise.all`.
-4. **Isolate via lightweight containers, reuse via closures**: Client apps run a single container; high-concurrency servers instantiate a fresh container per request (~`7.6 µs` for 50 nodes) and cache shared pools via plain JS closures (see [Server Isolation & Caching](/patterns/server-isolation)).
-5. **Aggregation and AOP in plain JavaScript**: Predicate `dependencies: (names) => names.filter(...)` paired with plain higher-order function wrappers implements auto-discovering gateways and method aspects without custom interceptor decorators (see [Aggregators & AOP](/patterns/aggregators-and-aop)).
+Per-request isolation, connection pool caching, automatic route discovery, and method-level AOP all use plain JS closures, `Array.filter`, and higher-order functions without extra framework APIs (see [Patterns](/patterns/server-isolation)).

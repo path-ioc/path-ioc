@@ -1,6 +1,6 @@
 ---
 title: 快速开始
-description: 安装软件包，单行配置构建插件，创建并启动第一个模块图。
+description: 安装软件包，单行配置构建插件，创建并初始化第一个 IoC 模块依赖图。
 ---
 
 # 快速开始
@@ -26,9 +26,9 @@ yarn add -D @path-ioc/unplugin
 
 :::
 
-## 2. 挂载构建插件
+## 2. 配置构建插件
 
-默认自动扫描 `src/modules` 目录，并将全局类型声明输出到 `types/ignore.modular.d.ts`（自定义路径参数见 [`@path-ioc/unplugin`](/zh/api/unplugin)）。
+插件默认扫描 `src/modules` 目录下的所有 IoC 模块，并将全局类型声明输出到 `types/ignore.modular.d.ts`（自定义路径参数见 [`@path-ioc/unplugin`](/zh/api/unplugin)）。
 
 ::: code-group
 
@@ -91,9 +91,11 @@ await build({
 > [!TIP]
 > 若项目的 `tsconfig.json`（或 Vite 模板中的 `tsconfig.app.json`）显式限制了 `"include": ["src"]`，请将默认类型输出目录 `"types"` 一并加入：`"include": ["src", "types"]`，以便编辑器识别全局 `ModularContainer` 与 `virtual:modular-container` 类型。
 
-## 3. 创建模块
+## 3. 创建 IoC 模块
 
-在 `src/modules/` 下按目录创建模块，在 `index.ts` 中导出 `main` 函数，并通过 `dependencies` 声明前置依赖的短名称：
+在 `src/modules/` 下按目录创建 IoC 模块，在 `index.ts` 中导出 `main` 函数，并通过 `dependencies` 声明前置依赖的短名称。
+
+所有 IoC 模块地位平等：`main` 可以返回对象、函数或组件供其他 IoC 模块依赖，也可以不返回值、直接执行应用启动期的动作（如挂载 UI、注册路由或打印日志）：
 
 ```ts
 // src/modules/config/index.ts
@@ -114,7 +116,7 @@ export const main = ({ config }: ModularContainer) => ({
 ```
 
 ```ts
-// src/modules/app/bootstrap/index.ts（启动器模块：启动逻辑同样作为模块内聚在网格中）
+// src/modules/app/print-welcome/index.ts
 export const dependencies = ["greeter"];
 
 export const main = ({ greeter }: ModularContainer) => {
@@ -123,9 +125,9 @@ export const main = ({ greeter }: ModularContainer) => {
 };
 ```
 
-## 4. 点火启动容器
+## 4. 在应用入口初始化容器
 
-宿主入口只充当**点火边界**——调用 `createModularContainer()` 唤醒整张拓扑图后立即退场，不要将具体业务模块的调用泄漏到容器外部：
+在项目的构建入口文件（如 `src/main.ts`）中调用 `createModularContainer()` 初始化容器，无需在容器外部手动取出各个业务模块逐一调用：
 
 ```ts
 // src/main.ts
@@ -134,4 +136,4 @@ import { createModularContainer } from "virtual:modular-container";
 await createModularContainer();
 ```
 
-`createModularContainer` 在首次执行时同步编译并缓存静态依赖图，随后按拓扑顺序依次运行 `config` → `greeter` → `bootstrap` 的 `main` 函数，在网格内部闭环完成应用启动。
+`createModularContainer` 在首次执行时同步编译并缓存静态依赖图，随后按拓扑顺序自动运行 `config` → `greeter` → `printWelcome` 的 `main` 函数。

@@ -1,6 +1,6 @@
 ---
 title: Quick Start
-description: Install packages, add a single-line bundler plugin, and run your first module graph.
+description: Install packages, add a single-line bundler plugin, and initialize your first IoC module graph.
 ---
 
 # Quick Start
@@ -28,7 +28,7 @@ yarn add -D @path-ioc/unplugin
 
 ## 2. Add the Bundler Plugin
 
-By default, the plugin scans `src/modules` and writes global type declarations to `types/ignore.modular.d.ts` (see [`@path-ioc/unplugin`](/api/unplugin) for custom path options).
+By default, the plugin scans `src/modules` for IoC modules and writes global type declarations to `types/ignore.modular.d.ts` (see [`@path-ioc/unplugin`](/api/unplugin) for custom path options).
 
 ::: code-group
 
@@ -91,9 +91,11 @@ await build({
 > [!TIP]
 > If your `tsconfig.json` (or `tsconfig.app.json` in Vite templates) restricts `"include": ["src"]`, add `"types"` so TypeScript picks up the generated global `ModularContainer` and `virtual:modular-container` declarations: `"include": ["src", "types"]`.
 
-## 3. Create Modules
+## 3. Create IoC Modules
 
-Create module directories under `src/modules/`, export a `main` factory from `index.ts`, and declare upstream dependencies by short name:
+Create IoC module directories under `src/modules/`, export a `main` function from `index.ts`, and declare upstream dependencies by short name.
+
+All IoC modules have equal status: `main` can return an object, function, or UI component for other IoC modules to consume, or perform startup actions directly (such as mounting a UI root, registering routes, or logging) without returning a value:
 
 ```ts
 // src/modules/config/index.ts
@@ -114,7 +116,7 @@ export const main = ({ config }: ModularContainer) => ({
 ```
 
 ```ts
-// src/modules/app/bootstrap/index.ts (Starter module: startup logic stays inside the mesh)
+// src/modules/app/print-welcome/index.ts
 export const dependencies = ["greeter"];
 
 export const main = ({ greeter }: ModularContainer) => {
@@ -123,9 +125,9 @@ export const main = ({ greeter }: ModularContainer) => {
 };
 ```
 
-## 4. Ignite the Container
+## 4. Initialize the Container at the Application Entry
 
-The host entrypoint acts strictly as an **ignition boundary**—calling `createModularContainer()` to wake the DAG and exiting immediately without leaking business calls outside the container:
+Call `createModularContainer()` in your application build entry (such as `src/main.ts`) without manually pulling and invoking individual business services outside the container:
 
 ```ts
 // src/main.ts
@@ -134,4 +136,4 @@ import { createModularContainer } from "virtual:modular-container";
 await createModularContainer();
 ```
 
-`createModularContainer` compiles and caches the static module graph on its first run, then executes `config` → `greeter` → `bootstrap` in topological order so application orchestration stays closed inside the module mesh.
+`createModularContainer` compiles and caches the static dependency graph on its first run, then executes `config` → `greeter` → `printWelcome` automatically in topological order.

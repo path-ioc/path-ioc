@@ -1,11 +1,11 @@
 ---
 title: "@path-ioc/pack"
-description: API reference for @path-ioc/pack Vite library bundler for standalone module distribution.
+description: API reference for @path-ioc/pack Vite bundler plugin for standalone IoC module package distribution.
 ---
 
 # `@path-ioc/pack`
 
-`@path-ioc/pack` is a Vite plugin suite that compiles and packages a module directory (or brace-sliced subset) into a standalone `.tgz` npm package.
+`@path-ioc/pack` is a Vite plugin suite that compiles and packages an IoC module directory (or brace-filtered subdirectory set) into a standalone `.tgz` npm package.
 
 ## Exports
 
@@ -23,7 +23,7 @@ import {
 
 ## `modularPackPlugin(options?)`
 
-Returns an array of Vite plugins (the entry/packaging plugin plus preconfigured `vite-plugin-dts` plugins).
+Returns an array of Vite plugins (the aggregation/packaging plugin plus preconfigured `vite-plugin-dts` instances).
 
 ```ts
 function modularPackPlugin(options?: PackPluginOptions): ModularPackPlugin;
@@ -42,14 +42,14 @@ interface PackPluginOptions {
 }
 ```
 
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `modulesPath` | `string` | `"src/modules"` | Module scan path. Like `@path-ioc/unplugin`, accepts only an exact static path or a trailing single-level brace group (`"src/modules/{common,auth}"`). |
-| `entryFile` | `string` | `".modular-plugin-entry.ts"` | Temporary aggregator entry file written to project root during the build and removed on completion (recommended in `.gitignore`). |
-| `outDir` | `string` | `"dist-plugin"` | Output directory for the bundled library and `npm pack` tarball (`emptyOutDir: true` is applied). |
-| `tsconfigPath` | `string` | Auto-detected | `tsconfig` file used for `.d.ts` generation. Falls back to `tsconfig.app.json` then `tsconfig.json` in `process.cwd()`. |
-| `sharedMappings` | `string[]` | `[]` | Optional mutable array populated with generated `ModuleMap` property lines. |
-| `sharedContainerMappings` | `string[]` | `[]` | Optional mutable array populated with generated `ModularContainer` property lines. |
+| Option                    | Type       | Default                      | Description                                                                                                                                               |
+| :------------------------ | :--------- | :--------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modulesPath`             | `string`   | `"src/modules"`              | IoC module scan path. Like `@path-ioc/unplugin`, accepts only an exact static path or a trailing single-level brace list (`"src/modules/{common,auth}"`). |
+| `entryFile`               | `string`   | `".modular-plugin-entry.ts"` | Temporary aggregator entry file written to project root during the build and deleted on completion (recommended in `.gitignore`).                         |
+| `outDir`                  | `string`   | `"dist-plugin"`              | Output directory for the bundled library and `npm pack` tarball (`emptyOutDir: true` is applied).                                                         |
+| `tsconfigPath`            | `string`   | Auto-detected                | `tsconfig` file used for `.d.ts` generation. Falls back to `tsconfig.app.json` then `tsconfig.json` in `process.cwd()`.                                   |
+| `sharedMappings`          | `string[]` | `[]`                         | Optional mutable array populated with generated `ModuleMap` property lines.                                                                               |
+| `sharedContainerMappings` | `string[]` | `[]`                         | Optional mutable array populated with generated `ModularContainer` property lines.                                                                        |
 
 ---
 
