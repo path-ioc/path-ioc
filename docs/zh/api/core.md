@@ -33,7 +33,7 @@ import {
 function compileModuleGraph(modules: { key: string; module: IOCModule }[]): CompiledModuleGraph;
 ```
 
-- **`modules`**：IoC 模块条目数组。`key` 为路径键（如 `"/infra/db-pool"` 或 `"dbPool"`），`module` 为符合 `IOCModule` 协议的导出对象。
+- **`modules`**：IoC 模块条目数组。`key` 为以 `"/"` 开头的路径键（如 `"/infra/db-pool"` 或 `"/db-pool"`），`module` 为符合 `IOCModule` 协议的导出对象。
 - **返回值**：`CompiledModuleGraph`，可在进程生命周期内安全缓存并在多次容器实例化之间复用。
 - **抛出异常**：键名无法解析、`main` 非函数、`dependencies` 类型非法、重复 `fullName`、引用的依赖不存在、引用的短名称存在多模块冲突、或存在循环依赖（详见 [错误与诊断](/zh/reference/errors)）。
 

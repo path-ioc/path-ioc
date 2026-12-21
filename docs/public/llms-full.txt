@@ -634,7 +634,7 @@ Synchronously parses IoC module keys and short names, validates missing or ambig
 function compileModuleGraph(modules: { key: string; module: IOCModule }[]): CompiledModuleGraph;
 ```
 
-- **`modules`**: Array of IoC module entries where `key` is the path key (e.g. `"/infra/db-pool"` or `"dbPool"`) and `module` implements `IOCModule`.
+- **`modules`**: Array of IoC module entries where `key` is a `"/"`-prefixed path key (e.g. `"/infra/db-pool"` or `"/db-pool"`) and `module` implements `IOCModule`.
 - **Returns**: `CompiledModuleGraph`, safe to cache for the lifetime of a process and reuse across container instantiations.
 - **Throws**: On unparseable keys, non-function `main`, invalid `dependencies` shape, duplicate `fullName`, missing dependency keys, ambiguous `shortName` references, or circular dependencies (see [Errors](/reference/errors)).
 
