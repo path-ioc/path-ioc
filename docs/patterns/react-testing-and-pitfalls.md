@@ -50,14 +50,13 @@ export const main = () => UserCard;
 
 ### Mount the Root Component After All Modules Settle
 
-Because render-time collaborators and AOP wrappers are not listed in component `dependencies`, the root mounting IoC module depends on **all IoC modules except itself** so `createRoot` runs only after every async module and AOP wrapper has finished:
+Because render-time collaborators and AOP wrappers are not listed in component `dependencies`, the root mounting IoC module can return the full module name list directly (the engine automatically excludes self-dependencies) so `createRoot` runs only after every async module and AOP wrapper has finished:
 
 ```tsx
 // src/modules/app/start-app/index.tsx
 import { createRoot } from "react-dom/client";
 
-export const dependencies = (names: string[]) =>
-  names.filter((name) => !name.endsWith("/startApp"));
+export const dependencies = (names: string[]) => names;
 
 export const main = () => {
   const { App } = modularContainer;

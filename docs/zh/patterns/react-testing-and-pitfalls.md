@@ -50,14 +50,13 @@ export const main = () => UserCard;
 
 ### 终态挂载根组件
 
-由于各组件渲染期读取的依赖与 AOP 切面并未声明在根组件的 `dependencies` 上，负责挂载根节点的 IoC 模块通过过滤函数依赖**除自身外的全部 IoC 模块**，确保所有异步初始化与 AOP 包装全部完成后再执行 `createRoot`：
+由于各组件渲染期读取的依赖与 AOP 切面并未声明在根组件的 `dependencies` 上，负责挂载根节点的 IoC 模块可直接返回全量模块名列表（引擎在解析依赖时会自动排除模块自身），确保所有异步初始化与 AOP 包装全部完成后再执行 `createRoot`：
 
 ```tsx
 // src/modules/app/start-app/index.tsx
 import { createRoot } from "react-dom/client";
 
-export const dependencies = (names: string[]) =>
-  names.filter((name) => !name.endsWith("/startApp"));
+export const dependencies = (names: string[]) => names;
 
 export const main = () => {
   const { App } = modularContainer;
