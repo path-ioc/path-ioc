@@ -76,4 +76,4 @@ export const main = (container: Record<string, any>, names: string[]) => {
 ```
 
 > [!TIP]
-> 消费方在返回的方法体内读取 `container.userRepo`（而非在 `main` 顶层提前解构缓存），即可保证运行期调用始终命中包装后的最新实例。
+> 消费方在返回的方法体内读取 `container.userRepo`（而非在 `main` 顶层提前解构缓存），即可保证运行期调用始终命中包装后的最新实例。在企业多人协作场景下，若需统一开放 `main` 顶层解构、规范多切面洋葱顺序以提高工程下限，可使用官方扩展包 [`@path-ioc/toolkit`](/zh/api/toolkit)。

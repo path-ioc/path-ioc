@@ -76,4 +76,4 @@ export const main = (container: Record<string, any>, names: string[]) => {
 ```
 
 > [!TIP]
-> Read `container.userRepo` inside returned method bodies (rather than destructuring and caching it at the top of `main`) so runtime calls always hit the wrapped instance.
+> Read `container.userRepo` inside returned method bodies (rather than destructuring and caching it at the top of `main`) so runtime calls always hit the wrapped instance. For enterprise multi-developer teams looking to standardize conventions and raise the engineering baseline—enabling safe top-level destructuring and ordered `@Around` chains without manual container overwrites—use [`@path-ioc/toolkit`](/api/toolkit).

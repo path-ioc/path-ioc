@@ -25,6 +25,16 @@ Path-IoC 遵循快速失败（Fail-Fast）原则：路径配置语法错误、Io
 | :--------------------------------------------------- | :----------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
 | `modulesPath` 含有 `*`、`?`、`[]` 或非末尾/嵌套 `{}` | `[@path-ioc/unplugin] 'modulesPath' syntax is strictly constrained...`（或 `[ModularPack] ...`） | 仅使用纯静态目录（`"src/modules"`）或末尾单层大括号列表（`"src/modules/{core,admin}"`）。 |
 
+## `@path-ioc/toolkit` 防呆与切面错误
+
+| 触发条件                                                   | 错误消息形态                                                                                                                 | 处理方式                                                                                            |
+| :--------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- |
+| 在目标 IoC 模块完成挂载前调用占位 `Proxy` 或访问其业务属性 | `[Path-IoC Toolkit Error] Cannot <operation> on uninitialized IoC module '<fullName>'...`                                    | 将初始化期的同步调用推迟至运行期方法内，或将该目标模块显式加入消费方的 `dependencies`。             |
+| 已提前取出占位 `Proxy` 的 IoC 模块在挂载时返回了原始类型值 | `[Path-IoC Toolkit Error] IoC module '<fullName>' resolved to an unproxyable primitive value (<type>)...`                    | 返回原始值或无返回值的 IoC 模块不支持在初始化前提前解构占位，请将其加入消费方的 `dependencies` 中。 |
+| 目标纯函数或对象方法已被实际调用后，才有 `addAspect` 织入  | `[Path-IoC Toolkit Error] Cannot weave aspect into IoC module '<fullName>': ... was already invoked before addAspect() ran.` | 确保切面 IoC 模块在任何业务逻辑调用目标函数/方法之前完成初始化注册，不在业务运行半途迟到织入切面。  |
+| `aspect.match` 中引用了不存在或存在多模块冲突的短名称      | `[Path-IoC Toolkit Error] Target IoC module '<name>' in 'aspect.match' was not found...` / `Ambiguous module short name...`  | 检查模块名拼写，或对同名冲突模块改用完整路径消歧。                                                  |
+| 向 `addAspect` 传入了非 `createProxyContainer` 创建的对象  | `[Path-IoC Toolkit Error] Invalid container passed to addAspect(): target object is not a Proxy container...`                | 使用 `@path-ioc/toolkit` 的 `createProxyContainer(compiledGraph)` 创建容器实例。                    |
+
 ## `@path-ioc/container`（实验包）错误
 
 | 触发条件                                                           | 错误消息形态                                                                                                                     | 处理方式                                                                                                 |

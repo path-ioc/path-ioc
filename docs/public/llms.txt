@@ -3,7 +3,7 @@
 > Topological IoC module assembly and dependency lookup engine for TypeScript. Build-time directory scanning generates global `ModularContainer` types; runtime compiles a static DAG once and initializes containers in microseconds without decorators or `reflect-metadata`.
 
 ## Overview
-- **Packages**: `@path-ioc/core` (runtime DAG compiler & container instantiator), `@path-ioc/unplugin` (Vite/Rolldown/Webpack/Rspack/Rollup/esbuild plugin), `@path-ioc/pack` (Vite standalone library packager), `@path-ioc/container` (experimental Proxy subgraph container)
+- **Packages**: `@path-ioc/core` (runtime DAG compiler & container instantiator), `@path-ioc/unplugin` (Vite/Rolldown/Webpack/Rspack/Rollup/esbuild plugin), `@path-ioc/pack` (Vite standalone library packager), `@path-ioc/toolkit` (Proxy placeholder container & chained `@Around` AOP guardrails), `@path-ioc/container` (experimental Proxy subgraph container)
 - **Performance**: 7.6 µs (50-node sync container instantiation), 496 µs (500-node static graph compile) on Apple M5 / Node.js 24.3
 - **Website**: https://path-ioc.dev
 - **Repository**: https://github.com/path-ioc/path-ioc
@@ -20,13 +20,14 @@
 
 ## Patterns
 - [Server Isolation & Caching](https://path-ioc.dev/patterns/server-isolation): Per-request containers with `skip: true` initial context on Hono / Workers, plus ES module variable caching for connection pools.
-- [Batch Dependencies & AOP](https://path-ioc.dev/patterns/aggregators-and-aop): Filter functions in `dependencies(names)` with `Array.prototype.filter` and higher-order function wrapping for method AOP.
+- [Batch Dependencies & AOP](https://path-ioc.dev/patterns/aggregators-and-aop): Filter functions in `dependencies(names)` with `Array.prototype.filter`, higher-order function wrapping, and enterprise team guardrails via `@path-ioc/toolkit`.
 - [React, Testing & Boundaries](https://path-ioc.dev/patterns/react-testing-and-pitfalls): Splitting IoC module `index.ts` and private `.tsx` ES modules for Vite HMR, root mounting after all modules settle, plain-function unit testing, and core boundaries.
 
 ## API & Reference
 - [@path-ioc/core API](https://path-ioc.dev/api/core)
 - [@path-ioc/unplugin API](https://path-ioc.dev/api/unplugin)
 - [@path-ioc/pack API](https://path-ioc.dev/api/pack)
+- [@path-ioc/toolkit API](https://path-ioc.dev/api/toolkit)
 - [@path-ioc/container API (Experimental)](https://path-ioc.dev/api/container)
 - [Performance](https://path-ioc.dev/reference/performance)
 - [Errors](https://path-ioc.dev/reference/errors)
