@@ -202,20 +202,23 @@ const createTurboDemandContainer = (graph: CompiledModuleGraph) => {
 // =========================================================================
 // 统一分发器 (Dispatcher) - 100% 同步返回 Container 句柄！
 // =========================================================================
-export const createContainer = (graph: CompiledModuleGraph, options: CreateContainerOptions) => {
+export const createContainer = <T extends object = Record<string, unknown>>(
+  graph: CompiledModuleGraph,
+  options: CreateContainerOptions,
+): T => {
   const { strategy, mode } = options;
 
   if (strategy === "eager" && mode === "async") {
-    return createAsyncEagerContainer(graph);
+    return createAsyncEagerContainer(graph) as T;
   }
   if (strategy === "demand" && mode === "async") {
-    return createAsyncDemandContainer(graph);
+    return createAsyncDemandContainer(graph) as T;
   }
   if (strategy === "eager" && mode === "turbo") {
-    return createTurboEagerContainer(graph);
+    return createTurboEagerContainer(graph) as T;
   }
   if (strategy === "demand" && mode === "turbo") {
-    return createTurboDemandContainer(graph);
+    return createTurboDemandContainer(graph) as T;
   }
 
   throw new Error(

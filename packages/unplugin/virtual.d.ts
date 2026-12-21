@@ -12,6 +12,6 @@ declare module "virtual:modular-container" {
     };
   }>;
   export function createModularContainer(
-    modularContainer?: ModularContainer,
+    modularContainer?: Record<string, unknown> | Partial<ModularContainer>,
   ): Promise<ModularContainer>;
 }

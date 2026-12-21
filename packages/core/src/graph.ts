@@ -4,6 +4,13 @@ type InternalModularContainer = Record<string, unknown> & {
   $logs?: string[];
 };
 
+export type ContainerTarget<T extends object = Record<string, unknown>> = (T extends
+  readonly unknown[] | ((...args: never[]) => unknown)
+  ? never
+  : T) & {
+  $logs?: string[];
+};
+
 // --- 常量定义与配置 ---
 
 const DEFAULT_ORDER = 99999;
@@ -12,9 +19,9 @@ const DEFAULT_ORDER = 99999;
 
 // --- 类型定义 ---
 
-export interface IOCModule {
+export interface IOCModule<TContainer = Record<string, unknown>> {
   main: (
-    modularContainer: InternalModularContainer,
+    modularContainer: TContainer & { $logs?: string[] },
     moduleDeclarationNames: string[],
   ) => Promise<unknown> | unknown;
   dependencies?: string[] | ((moduleDeclarationNames: string[]) => string[]);
@@ -62,9 +69,15 @@ const isPromise = (value: unknown): value is Promise<unknown> => {
  * @param modules - 模块加载器列表，每个包含 key 和 getter
  * @returns 编译后的静态模块依赖图
  */
-export const compileModuleGraph = (
+export function compileModuleGraph(
   modules: { key: string; module: IOCModule }[],
-): CompiledModuleGraph => {
+): CompiledModuleGraph;
+export function compileModuleGraph(
+  modules: { key: string; module: IOCModule<never> }[],
+): CompiledModuleGraph;
+export function compileModuleGraph(
+  modules: { key: string; module: IOCModule<never> }[],
+): CompiledModuleGraph {
   // --- 阶段一: 预解析模块全名与短名称 (纯同步，统一解析，杜绝重复正则开销与非空断言) ---
   const parsedNames = modules.map(({ key }) => {
     // The key is now a pure logical path, e.g., /userCenter or /common/auth
@@ -98,7 +111,7 @@ export const compileModuleGraph = (
   const moduleDeclarationNames = parsedNames.map((p) => p.fullName);
 
   // --- 阶段二: 获取所有模块声明 (纯同步解析) ---
-  const processIOCModule = (iocModule: IOCModule, index: number): ModuleDeclaration => {
+  const processIOCModule = (iocModule: IOCModule<never>, index: number): ModuleDeclaration => {
     if (!iocModule || typeof iocModule.main !== "function") {
       throw new Error(`[${parsedNames[index].fullName}] 'main' is not a function.`);
     }
@@ -117,11 +130,11 @@ export const compileModuleGraph = (
     return {
       name: parsedNames[index].shortName,
       fullName: parsedNames[index].fullName,
-      main: iocModule.main,
+      main: iocModule.main as IOCModule["main"],
       dependencies: deps,
       order: iocModule.order ?? DEFAULT_ORDER,
       skip: iocModule.skip,
-      rawModule: iocModule,
+      rawModule: iocModule as IOCModule,
     };
   };
 
@@ -227,7 +240,7 @@ export const compileModuleGraph = (
     moduleDeclarationNames,
     shortNameToFullNameMap,
   };
-};
+}
 
 // --- 基于图计算的动态容器填充函数 (并发无锁依赖解析器) ---
 
@@ -237,14 +250,15 @@ export const compileModuleGraph = (
  * @param compiledGraph - 编译后的静态依赖图描述
  * @param modularContainer - 需要填充实例的容器对象
  */
-export const instantiateModuleContainer = async (
+export const instantiateModuleContainer = async <T extends object = Record<string, unknown>>(
   compiledGraph: CompiledModuleGraph,
-  modularContainer: Record<string, unknown> & { $logs?: string[] },
+  modularContainer: ContainerTarget<T>,
 ): Promise<void> => {
-  if (!modularContainer.$logs) {
-    modularContainer.$logs = [];
+  const targetContainer = modularContainer as InternalModularContainer;
+  if (!targetContainer.$logs) {
+    targetContainer.$logs = [];
   }
-  const logs = modularContainer.$logs;
+  const logs = targetContainer.$logs;
 
   const { sortedDeclarations, resolvedDepsMap, fullNameToModuleMap, moduleDeclarationNames } =
     compiledGraph;
@@ -261,13 +275,13 @@ export const instantiateModuleContainer = async (
   const commitModuleResult = (mod: ModuleDeclaration, result: unknown, startTime: number) => {
     const cost = Date.now() - startTime;
     logs.push(`[Init] ${mod.fullName} initialized in ${cost}ms`);
-    modularContainer[mod.fullName] = result;
+    targetContainer[mod.fullName] = result;
     instantiated.add(mod.fullName);
     if (
       compiledGraph.shortNameToFullNameMap.get(mod.name) === mod.fullName &&
-      !Object.hasOwn(modularContainer, mod.name)
+      !Object.hasOwn(targetContainer, mod.name)
     ) {
-      modularContainer[mod.name] = result;
+      targetContainer[mod.name] = result;
     }
   };
 
@@ -281,7 +295,7 @@ export const instantiateModuleContainer = async (
     // 修复破坏性变更：不能直接用 modularContainer.hasOwnProperty，
     // 因为外界如果传入携带了旧数据的容器（比如 Hono 中 spread c.env.modularContainer），会导致旧实例被复用、串请求。
     if (instantiated.has(fullName)) {
-      return modularContainer[fullName];
+      return targetContainer[fullName];
     }
 
     const mod = fullNameToModuleMap.get(fullName);
@@ -300,13 +314,13 @@ export const instantiateModuleContainer = async (
       if (depMod.skip) return true;
       return (
         instantiated.has(dep) ||
-        (Object.hasOwn(modularContainer, dep) && !fullNameToModuleMap.has(dep)) // 允许从外部直接注入非动态模块的依赖
+        (Object.hasOwn(targetContainer, dep) && !fullNameToModuleMap.has(dep)) // 允许从外部直接注入非动态模块的依赖
       );
     });
 
     if (allDepsReadySync) {
       const startTime = Date.now();
-      const result = mod.main(modularContainer, moduleDeclarationNames);
+      const result = mod.main(targetContainer, moduleDeclarationNames);
 
       if (isPromise(result)) {
         // 异步 main：依旧使用 promise 链式异步处理，写入 initPromises
@@ -337,7 +351,7 @@ export const instantiateModuleContainer = async (
       await Promise.all(depPromises);
 
       const startTime = Date.now();
-      const result = await mod.main(modularContainer, moduleDeclarationNames);
+      const result = await mod.main(targetContainer, moduleDeclarationNames);
       commitModuleResult(mod, result, startTime);
       return result;
     })();

@@ -145,4 +145,21 @@ describe("compileModuleGraph", () => {
     // Overridden short name must be FlowSenseLoginPage, NOT overwritten by BaseLoginPage!
     expect(container["LoginPage"]).toBe("FlowSenseLoginPage");
   });
+
+  it("should accept typed interface containers and typed module main signatures without casts", async () => {
+    interface AppContainer {
+      seed: string;
+      greeter?: string;
+    }
+
+    const greeterMod = {
+      main: ({ seed }: AppContainer) => `Hello, ${seed}`,
+    };
+
+    const graph = compileModuleGraph([{ key: "/greeter", module: greeterMod }]);
+    const appContainer: AppContainer = { seed: "Ada" };
+    await instantiateModuleContainer(graph, appContainer);
+
+    expect(appContainer.greeter).toBe("Hello, Ada");
+  });
 });
