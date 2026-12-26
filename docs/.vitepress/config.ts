@@ -40,6 +40,7 @@ const enSidebar: DefaultTheme.SidebarItem[] = [
       { text: "Performance", link: "/reference/performance" },
       { text: "Errors", link: "/reference/errors" },
       { text: "Manifesto", link: "/reference/manifesto" },
+      { text: "Contributors", link: "/reference/contributors" },
     ],
   },
 ];
@@ -84,6 +85,7 @@ const zhSidebar: DefaultTheme.SidebarItem[] = [
       { text: "性能", link: "/zh/reference/performance" },
       { text: "错误与诊断", link: "/zh/reference/errors" },
       { text: "宣言", link: "/zh/reference/manifesto" },
+      { text: "贡献者", link: "/zh/reference/contributors" },
     ],
   },
 ];

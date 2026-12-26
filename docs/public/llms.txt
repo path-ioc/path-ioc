@@ -32,4 +32,5 @@
 - [Performance](https://path-ioc.dev/reference/performance)
 - [Errors](https://path-ioc.dev/reference/errors)
 - [Manifesto](https://path-ioc.dev/reference/manifesto)
+- [Contributors](https://path-ioc.dev/reference/contributors)
 - [Full LLMs Compendium](https://path-ioc.dev/llms-full.txt)
