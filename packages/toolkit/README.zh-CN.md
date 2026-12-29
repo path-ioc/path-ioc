@@ -16,7 +16,7 @@ pnpm add @path-ioc/core @path-ioc/toolkit
 
 ## 基本用法
 
-切面本身作为标准 **IoC 模块** 编写（在 `main(container)` 中调用 `addAspect`），无需将任何业务或切面代码泄露到容器点火入口外部：
+切面本身作为标准 **IoC 模块** 编写（在 `main(container)` 中调用 `addAspect`），无需将任何业务或切面代码写到容器启动入口中：
 
 **1. 编写切面 IoC 模块 (`src/modules/aspect/audit-log/index.ts`)**
 
@@ -42,7 +42,7 @@ export const main = (container: ModularContainer) => {
 };
 ```
 
-**2. 应用入口纯粹点火 (`src/main.ts`)**
+**2. 应用启动入口初始化容器 (`src/main.ts`)**
 
 ```ts
 import { compileModuleGraph, instantiateModuleContainer } from "@path-ioc/core";
