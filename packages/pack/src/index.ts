@@ -10,6 +10,31 @@ import dts, { type PluginOptions as DtsPluginOptions } from "vite-plugin-dts";
 
 const execAsync = promisify(exec);
 
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * 提取代码中所有静态动态导入 import("...") 与 new URL("...", import.meta.url) 的模块路径字面量，
+ * 防止 JavaScriptObfuscator 将其加密为运行期数组查找表达式（如 import(_0x1234(0x56))），
+ * 导致下游 Vite Dev (esbuild optimizeDeps) 与 Rollup 生产构建无法静态分析并丢失懒加载分块。
+ */
+const collectProtectedImportPatterns = (code: string): string[] => {
+  const specs = new Set<string>();
+  const patterns = [
+    /\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*(['"])([^'"]+)\1\s*\)/g,
+    /\bnew\s+URL\s*\(\s*(['"])([^'"]+)\1\s*,\s*import\.meta\.url\s*\)/g,
+  ];
+  for (const re of patterns) {
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(code)) !== null) {
+      if (match[2]) {
+        specs.add(`^${escapeRegExp(match[2])}$`);
+      }
+    }
+  }
+  return Array.from(specs);
+};
+
 const getDtsPlugin = (): ((options?: DtsPluginOptions) => Plugin | Plugin[]) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return typeof dts === "function" ? dts : (dts as any).default;
@@ -159,6 +184,7 @@ export function modularPackPlugin({
               "GLOBAL_VITE_IMPORT_META_ENV_MODE",
             );
 
+            const protectedImportPatterns = collectProtectedImportPatterns(content);
             const obfuscationResult = JavaScriptObfuscator.obfuscate(content, {
               compact: true,
               controlFlowFlattening: false,
@@ -170,7 +196,10 @@ export function modularPackPlugin({
               stringArrayEncoding: ["base64"],
               transformObjectKeys: true,
               unicodeEscapeSequence: false,
-              reservedStrings: ["\\.\\./assets/.*\\.js$", "\\./assets/.*\\.js$"],
+              reservedStrings: [
+                "^\\.\\.?/.*\\.m?js$",
+                ...protectedImportPatterns,
+              ],
             });
 
             let obfuscatedCode = obfuscationResult.getObfuscatedCode();

@@ -196,4 +196,54 @@ describe("modularPackPlugin unit tests", () => {
     expect(entryContent).not.toContain("secret");
     expect(entryContent).not.toContain("private-logic");
   });
+
+  it("should preserve all sibling chunk and external dynamic import specifiers under obfuscation", async () => {
+    // 构造位于 assets/ 子目录下的多个懒加载分块与外部依赖动态导入，确保不会因混淆丢失静态字面量
+    for (let i = 0; i < 8; i++) {
+      const modDir = path.join(tmpDir, `src/modules/lazy/comp${i}`);
+      await fs.mkdir(modDir, { recursive: true });
+      await fs.writeFile(
+        path.join(modDir, "LazyView.ts"),
+        `export default function LazyView${i}() { return "view-${i}"; }\n`,
+      );
+      await fs.writeFile(
+        path.join(modDir, "index.ts"),
+        `export const main = () => ({ load: () => import("./LazyView"), ext: () => import("lodash-es") });\n`,
+      );
+    }
+
+    const outDir = path.resolve(tmpDir, "dist-plugin");
+    const plugin = modularPackPlugin({
+      modulesPath: "src/modules",
+      outDir: "dist-plugin",
+      tsconfigPath: path.join(tmpDir, "tsconfig.json"),
+    });
+
+    await build({
+      root: tmpDir,
+      logLevel: "silent",
+      build: {
+        rollupOptions: {
+          output: {
+            chunkFileNames: "assets/[hash].js",
+          },
+        },
+      },
+      plugins: [plugin],
+    });
+
+    const checkDirs = [outDir, path.join(outDir, "assets")];
+    for (const dir of checkDirs) {
+      const entries = await fs.readdir(dir).catch(() => []);
+      for (const entry of entries) {
+        if (!entry.endsWith(".js")) continue;
+        const code = await fs.readFile(path.join(dir, entry), "utf-8");
+        // 任何动态 import(...) 的参数都必须保持为静态字符串字面量，禁止出现 import(_0x...)
+        const dynamicImports = code.match(/\bimport\s*\([^)]+\)/g) || [];
+        for (const expr of dynamicImports) {
+          expect(expr).toMatch(/^import\s*\(\s*['"][^'"]+['"]\s*\)$/);
+        }
+      }
+    }
+  });
 });
