@@ -180,7 +180,7 @@ gtag('config', 'G-ZK9F76DH0Z');`,
           { text: "Performance", link: "/reference/performance" },
           { text: "API", link: "/api/core" },
           {
-            text: "1.0.1",
+            text: "1.0.2",
             items: [
               { text: "Sponsor", link: "/sponsor" },
               {
@@ -225,7 +225,7 @@ gtag('config', 'G-ZK9F76DH0Z');`,
           { text: "性能", link: "/zh/reference/performance" },
           { text: "API", link: "/zh/api/core" },
           {
-            text: "1.0.1",
+            text: "1.0.2",
             items: [
               { text: "赞助支持", link: "/zh/sponsor" },
               {

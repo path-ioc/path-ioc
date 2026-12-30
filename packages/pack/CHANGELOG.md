@@ -1,5 +1,11 @@
 # @path-ioc/pack
 
+## 1.0.2
+
+### Patch Changes
+
+- Preserve static string specifiers inside dynamic `import("...")` and `new URL("...", import.meta.url)` expressions during JavaScript obfuscation so sibling chunks under `assets/` and external dynamic imports remain statically analyzable by downstream Vite `optimizeDeps` and Rollup builds.
+
 ## 1.0.1
 
 ### Patch Changes

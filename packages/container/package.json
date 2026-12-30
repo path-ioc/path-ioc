@@ -1,6 +1,6 @@
 {
   "name": "@path-ioc/container",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "High-level Container extensions, demand proxy and turbo mode for Path-IoC",
   "keywords": [
     "ioc",

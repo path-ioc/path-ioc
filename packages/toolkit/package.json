@@ -1,6 +1,6 @@
 {
   "name": "@path-ioc/toolkit",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Proxy placeholder container and Spring-style @Around AOP toolkit for Path-IoC",
   "keywords": [
     "ioc",
